@@ -1,0 +1,273 @@
+---
+// Private analytics page. Not in the nav, not indexed, not counted.
+// Prototype: draws sample numbers from src/admin/mocks.ts.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { worldShapes, MAP_WIDTH, MAP_HEIGHT } from '../lib/world-map';
+
+const shapes = worldShapes();
+---
+
+<BaseLayout title="Analytics" noindex>
+  <div class="admin container">
+    <section id="gate" class="gate" hidden>
+      <h1>Analytics</h1>
+      <p class="gate__lede">Paste your GoatCounter API token to see who visits the site. The token stays in this browser only.</p>
+      <form id="gate-form" class="gate__form" novalidate>
+        <label for="token">GoatCounter API token</label>
+        <div class="gate__row">
+          <input id="token" name="token" type="password" autocomplete="off" spellcheck="false" aria-describedby="token-help token-error" />
+          <button type="submit" class="btn">Show visits</button>
+        </div>
+        <p id="token-error" class="gate__error" role="alert"></p>
+        <p id="token-help" class="gate__help">
+          Make one in <a href="https://hyeyoungjo.goatcounter.com/user/api" target="_blank" rel="noopener">GoatCounter → API</a>
+          with only the “Read statistics” permission.
+        </p>
+        <p id="gate-note" class="gate__help" role="status"></p>
+      </form>
+    </section>
+
+    <section id="board" class="board" hidden aria-labelledby="board-title">
+      <p class="sample-note">Sample numbers. Not connected to GoatCounter yet.</p>
+
+      <header class="board__head">
+        <h1 id="board-title">Analytics</h1>
+        <div class="range" role="group" aria-label="Period">
+          <div class="seg">
+            <button type="button" data-range="month" aria-pressed="true">30 days</button>
+            <button type="button" data-range="year" aria-pressed="false">12 months</button>
+          </div>
+          <div class="step">
+            <button type="button" id="prev" aria-label="Previous period">‹</button>
+            <span id="period" class="step__label" aria-live="polite"></span>
+            <button type="button" id="next" aria-label="Next period">›</button>
+          </div>
+        </div>
+      </header>
+
+      <div id="error" class="error" role="alert" hidden>
+        <span id="error-text"></span>
+        <button type="button" id="retry" class="link-btn">Try again</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><h2 class="stat__label">Visitors</h2><p id="visitors" class="stat__value"></p></div>
+        <div class="stat"><h2 class="stat__label">Pageviews</h2><p id="pageviews" class="stat__value"></p></div>
+      </div>
+      <p id="versus" class="versus"></p>
+
+      <div id="chart" class="chart"></div>
+
+      <div class="cols">
+        <section class="block" aria-labelledby="pages-title">
+          <h2 id="pages-title" class="block__title">Pages</h2>
+          <div id="pages"></div>
+        </section>
+        <section class="block" aria-labelledby="ref-title">
+          <h2 id="ref-title" class="block__title">Where visitors came from</h2>
+          <div id="referrers"></div>
+        </section>
+      </div>
+
+      <section class="block block--loc" aria-labelledby="loc-title">
+        <div class="block__bar">
+          <h2 id="loc-title" class="block__title">Where visitors are</h2>
+          <div class="tabs" role="tablist" aria-label="Show locations as">
+            <button type="button" role="tab" id="tab-map" aria-controls="panel-map" aria-selected="true">Map</button>
+            <button type="button" role="tab" id="tab-countries" aria-controls="panel-countries" aria-selected="false" tabindex="-1">Countries</button>
+            <button type="button" role="tab" id="tab-regions" aria-controls="panel-regions" aria-selected="false" tabindex="-1">Regions</button>
+          </div>
+        </div>
+        <div id="panel-map" role="tabpanel" aria-labelledby="tab-map" class="loc-map">
+          <svg class="map" viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} aria-hidden="true">
+            {shapes.map((s) => <path d={s.d} data-code={s.code} data-name={s.name}><title>{s.name}</title></path>)}
+          </svg>
+          <div>
+            <h3 class="loc-map__title">Top countries</h3>
+            <div id="map-top"></div>
+          </div>
+        </div>
+        <div id="panel-countries" role="tabpanel" aria-labelledby="tab-countries" hidden><div id="countries"></div></div>
+        <div id="panel-regions" role="tabpanel" aria-labelledby="tab-regions" hidden><div id="regions"></div></div>
+      </section>
+
+      <footer class="board__foot">
+        <a href="https://hyeyoungjo.goatcounter.com" target="_blank" rel="noopener">Open GoatCounter</a>
+        <button type="button" id="forget" class="link-btn">Forget token</button>
+      </footer>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  import { start } from '../admin/dashboard';
+  import { mockSource } from '../admin/mocks';
+  start(mockSource);
+</script>
+
+<style is:global>
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  .admin {
+    --map-0: #f0f0f0;
+    --map-1: #dbe6fd;
+    --map-2: #b4cbfb;
+    --map-3: #7fa5f6;
+    --map-4: #4d82f0;
+    --map-5: #2563eb;
+    --bar: rgba(37, 99, 235, 0.09);
+    max-width: 64rem;
+    padding-top: 2.5rem;
+    padding-bottom: 4rem;
+  }
+  .admin [hidden] { display: none !important; }
+  .admin h1 { font-size: 2rem; margin: 0; }
+  .admin button { font: inherit; color: inherit; }
+  .admin :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+  /* Token gate */
+  .gate { max-width: 34rem; }
+  .gate__lede { color: var(--color-soft); margin: 0.75rem 0 1.75rem; }
+  .gate__form label { display: block; font-weight: 600; font-size: 0.95rem; margin-bottom: 0.4rem; }
+  .gate__row { display: flex; gap: 0.5rem; }
+  .gate__row input {
+    flex: 1; min-width: 0; font: inherit; padding: 0.55rem 0.75rem;
+    border: 1px solid #c9c9c9; border-radius: 8px; background: var(--color-bg);
+  }
+  .gate__row input[aria-invalid='true'] { border-color: #b42318; }
+  .btn {
+    border: 0; border-radius: 8px; padding: 0.55rem 1.1rem; cursor: pointer;
+    background: var(--color-fg); color: var(--color-bg) !important; font-weight: 600;
+  }
+  .gate__error { color: #b42318; font-size: 0.9rem; margin: 0.5rem 0 0; min-height: 1.4em; }
+  .gate__help { color: var(--color-muted); font-size: 0.9rem; margin: 0.25rem 0 0; }
+  .gate__help a { text-decoration: underline; }
+
+  /* Board */
+  .sample-note {
+    display: inline-block; font-size: 0.85rem; color: var(--color-muted);
+    border: 1px dashed #c9c9c9; border-radius: 6px; padding: 0.15rem 0.6rem; margin: 0 0 1.5rem;
+  }
+  .board__head {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 1rem 2rem;
+  }
+  .range { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
+  .seg { display: inline-flex; border: 1px solid var(--color-border); border-radius: 8px; padding: 2px; }
+  .seg button {
+    border: 0; background: none; padding: 0.3rem 0.8rem; border-radius: 6px; cursor: pointer;
+    font-size: 0.92rem; color: var(--color-muted);
+  }
+  .seg button[aria-pressed='true'] { background: var(--color-fg); color: var(--color-bg); }
+  .step { display: inline-flex; align-items: center; gap: 0.25rem; }
+  .step button {
+    border: 0; background: none; font-size: 1.4rem; line-height: 1; width: 2rem; height: 2rem;
+    border-radius: 6px; cursor: pointer;
+  }
+  .step button:hover:not(:disabled) { background: var(--color-code-bg); }
+  .step button:disabled { color: #c4c4c4; cursor: default; }
+  .step__label { font-size: 0.95rem; min-width: 12.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+
+  .error {
+    margin: 1.5rem 0 0; padding: 0.6rem 0.9rem; border-radius: 8px;
+    background: #fef3f2; color: #8a1c12; font-size: 0.95rem;
+    display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap;
+  }
+
+  .stats { display: flex; flex-wrap: wrap; gap: 1rem 4.5rem; margin-top: 2.5rem; }
+  .stat__label { font-family: var(--font-sans); font-weight: 400; font-size: 0.95rem; color: var(--color-muted); margin: 0; }
+  .stat__value { margin: 0.1rem 0 0; display: flex; align-items: baseline; gap: 0.9rem; }
+  .stat__num {
+    font-family: var(--font-serif); font-size: clamp(2.8rem, 7vw, 4.25rem); line-height: 1.05;
+    font-variant-numeric: lining-nums tabular-nums; letter-spacing: -0.01em;
+  }
+  .stat__value .chg { font-size: 1.05rem; }
+  .versus { color: var(--color-muted); font-size: 0.9rem; margin: 0.6rem 0 0; }
+
+  .chg { white-space: nowrap; color: var(--color-fg); font-variant-numeric: tabular-nums; }
+  .chg--flat { color: var(--color-muted); }
+
+  /* Chart */
+  .chart { margin-top: 2rem; }
+  .chart__svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart__svg text { font-size: 12px; fill: var(--color-muted); font-family: var(--font-sans); }
+  .chart__svg .grid { stroke: var(--color-border); stroke-width: 1; }
+  .chart__area { fill: rgba(37, 99, 235, 0.07); }
+  .chart__now { fill: none; stroke: var(--color-accent); stroke-width: 2.25; stroke-linejoin: round; }
+  .chart__prev { fill: none; stroke: #9a9a9a; stroke-width: 1.5; stroke-dasharray: 5 5; }
+  .chart__key { font-size: 0.85rem; color: var(--color-muted); margin: 0.5rem 0 0; display: flex; align-items: center; gap: 0.4rem; }
+  .key { display: inline-block; width: 1.4rem; height: 0; border-top: 2.25px solid var(--color-accent); }
+  .key--prev { border-top: 1.5px dashed #9a9a9a; margin-left: 1rem; }
+  .chart__table { margin-top: 0.5rem; font-size: 0.9rem; }
+  .chart__table summary { cursor: pointer; color: var(--color-muted); }
+  .chart__table table { border-collapse: collapse; margin-top: 0.5rem; font-variant-numeric: tabular-nums; }
+  .chart__table th, .chart__table td { padding: 0.15rem 1.2rem 0.15rem 0; text-align: right; font-weight: 400; }
+  .chart__table th[scope='row'], .chart__table thead th:first-child { text-align: left; }
+
+  /* Lists */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5rem; margin-top: 3.5rem; }
+  .block__title { font-size: 1.35rem; margin: 0 0 0.9rem; }
+  .bars { list-style: none; margin: 0; padding: 0; }
+  .bar-row {
+    position: relative; display: grid; grid-template-columns: 1fr auto 4.2rem; gap: 0.75rem;
+    align-items: baseline; padding: 0.38rem 0.5rem; font-size: 0.97rem;
+  }
+  .bar-row::before {
+    content: ''; position: absolute; inset: 2px auto 2px 0; width: var(--w); background: var(--bar);
+    border-radius: 4px; z-index: -1;
+  }
+  .bar-row__label { overflow-wrap: anywhere; }
+  .bar-row__sub { color: var(--color-muted); }
+  .bar-row__num { font-variant-numeric: tabular-nums; }
+  .bar-row__chg { text-align: right; font-size: 0.88rem; }
+  .bar-row__chg .chg { color: var(--color-muted); }
+  .bars { position: relative; z-index: 0; }
+  .link-btn {
+    border: 0; background: none; padding: 0.3rem 0.5rem; cursor: pointer;
+    color: var(--color-accent) !important; font-size: 0.92rem;
+  }
+  .link-btn:hover { text-decoration: underline; }
+  .empty { color: var(--color-muted); padding: 0.5rem 0; margin: 0; }
+
+  /* Locations */
+  .block--loc { margin-top: 3.5rem; }
+  .block__bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 1.5rem; }
+  .tabs { display: inline-flex; gap: 0.25rem; }
+  .tabs [role='tab'] {
+    border: 0; background: none; padding: 0.3rem 0.7rem; cursor: pointer; border-radius: 6px;
+    font-size: 0.92rem; color: var(--color-muted);
+  }
+  .tabs [role='tab'][aria-selected='true'] { background: var(--color-code-bg); color: var(--color-fg); font-weight: 600; }
+  .loc-map { display: grid; grid-template-columns: 2fr 1fr; gap: 2rem; align-items: start; }
+  .loc-map__title { font-family: var(--font-sans); font-size: 0.95rem; font-weight: 400; color: var(--color-muted); margin: 0 0 0.4rem; }
+  .map { width: 100%; height: auto; display: block; }
+  .map path { fill: var(--map-0); stroke: #fff; stroke-width: 0.5; }
+  .map path[data-level='1'] { fill: var(--map-1); }
+  .map path[data-level='2'] { fill: var(--map-2); }
+  .map path[data-level='3'] { fill: var(--map-3); }
+  .map path[data-level='4'] { fill: var(--map-4); }
+  .map path[data-level='5'] { fill: var(--map-5); }
+  .map path:hover { stroke: var(--color-fg); stroke-width: 1; }
+
+  .board__foot {
+    margin-top: 4rem; padding-top: 1.25rem; border-top: 1px solid var(--color-border);
+    display: flex; gap: 1.5rem; align-items: baseline; font-size: 0.92rem;
+  }
+  .board__foot a { text-decoration: underline; }
+
+  /* Loading: keep layout, fade content */
+  .board.is-loading .stats, .board.is-loading .chart, .board.is-loading .cols, .board.is-loading .block--loc {
+    opacity: 0.45; transition: opacity 0.2s;
+  }
+  @media (prefers-reduced-motion: reduce) { .board * { transition: none !important; } }
+
+  @media (max-width: 760px) {
+    .admin { padding-top: 1.5rem; }
+    .cols { grid-template-columns: 1fr; gap: 2.5rem; }
+    .loc-map { grid-template-columns: 1fr; }
+    .step__label { min-width: 0; }
+    .stats { gap: 1rem 2.5rem; }
+  }
+</style>

@@ -5,9 +5,11 @@ interface Props {
   title?: string;
   description?: string;
   theme?: 'light' | 'dark';
+  /** Private page: keep it out of search engines and out of the visit count. */
+  noindex?: boolean;
 }
 
-const { title = 'Hye-Young Jo', description = '', theme = 'light' } = Astro.props;
+const { title = 'Hye-Young Jo', description = '', theme = 'light', noindex = false } = Astro.props;
 const pageTitle = title === 'Hye-Young Jo' ? title : `${title} · Hye-Young Jo`;
 
 const nav = [
@@ -24,6 +26,7 @@ const nav = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
     {description && <meta name="description" content={description} />}
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="icon" href="/favicon.ico" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -31,7 +34,7 @@ const nav = [
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=pause_circle,play_circle"
     />
-    <script is:inline data-goatcounter="https://hyeyoungjo.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+    {!noindex && <script is:inline data-goatcounter="https://hyeyoungjo.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>}
   </head>
   <body class={theme === 'dark' ? 'theme-dark' : undefined}>
     <a class="skip-link" href="#main">Skip to content</a>
