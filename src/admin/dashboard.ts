@@ -1,5 +1,6 @@
 // Client side of /admin: token gate, range controls, and drawing the dashboard.
 import type { Compared, Dashboard, DataSource, RangeKind, Row } from './types';
+import { TokenRejected } from './goatcounter';
 import { periodLabel } from './period';
 
 const TOKEN_KEY = 'gc-token';
@@ -115,7 +116,17 @@ function paintMap(countries: Row[]) {
 
 // ---------- page ----------
 
-export function start(source: DataSource) {
+export interface Setup {
+  /** Sample data: any token is accepted except the word "bad". */
+  demo: boolean;
+  source(token: string): DataSource;
+  checkToken(token: string): Promise<void>;
+}
+
+export function start(setup: Setup) {
+  let source: DataSource | null = null;
+  let renderId = 0;
+  let regionsKey = '';
   const gate = $('#gate');
   const board = $('#board');
   const state = { range: 'month' as RangeKind, offset: 0, data: null as Dashboard | null };
@@ -127,13 +138,15 @@ export function start(source: DataSource) {
     $<HTMLInputElement>('#token').focus();
   }
 
-  function showBoard() {
+  function showBoard(token: string) {
+    source = setup.source(token);
+    state.data = null;
     gate.hidden = true;
     board.hidden = false;
     render();
   }
 
-  $<HTMLFormElement>('#gate-form').addEventListener('submit', (e) => {
+  $<HTMLFormElement>('#gate-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = $<HTMLInputElement>('#token');
     const err = $('#token-error');
@@ -143,16 +156,30 @@ export function start(source: DataSource) {
       input.setAttribute('aria-invalid', 'true');
       return;
     }
-    // Prototype: any token works except the word "bad", which shows the rejected state.
-    if (value === 'bad') {
-      err.textContent = 'GoatCounter rejected this token. Check that it has the “Read statistics” permission.';
+    const submit = $<HTMLButtonElement>('#gate-form button[type="submit"]');
+    submit.disabled = true;
+    err.textContent = '';
+    $('#gate-note').textContent = 'Checking the token…';
+    try {
+      if (setup.demo) {
+        if (value === 'bad') throw new TokenRejected('');
+      } else {
+        await setup.checkToken(value);
+      }
+    } catch (x) {
+      $('#gate-note').textContent = '';
+      err.textContent =
+        x instanceof TokenRejected
+          ? 'GoatCounter rejected this token. Check that it has the “Read statistics” permission.'
+          : (x as Error).message;
       input.setAttribute('aria-invalid', 'true');
       return;
+    } finally {
+      submit.disabled = false;
     }
-    err.textContent = '';
     input.removeAttribute('aria-invalid');
     localStorage.setItem(TOKEN_KEY, value);
-    showBoard();
+    showBoard(value);
   });
 
   $('#forget').addEventListener('click', () => {
@@ -199,17 +226,42 @@ export function start(source: DataSource) {
     });
   };
   tabs.forEach((t, i) => {
-    t.addEventListener('click', () => select(t));
+    t.addEventListener('click', () => {
+      select(t);
+      loadRegions();
+    });
     t.addEventListener('keydown', (e) => {
       const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
       if (!d) return;
       const n = tabs[(i + d + tabs.length) % tabs.length];
       select(n);
       n.focus();
+      loadRegions();
     });
   });
 
+  /** Regions cost one request per country, so they load only when their tab is open. */
+  async function loadRegions() {
+    const d = state.data;
+    if (!d || !source || $('#panel-regions').hidden) return;
+    const key = `${d.range}:${state.offset}`;
+    if (regionsKey === key) return;
+    regionsKey = key;
+    const el = $('#regions');
+    el.innerHTML = `<p class="empty" role="status">Loading regions…</p>`;
+    try {
+      const rs = await source.regions(d.range, state.offset, d.countries);
+      if (regionsKey !== key) return;
+      el.innerHTML = list(rs.map((r) => ({ label: r.label, sub: r.country, now: r.now })), 'region-list', 'No regions in this period.');
+    } catch (x) {
+      regionsKey = '';
+      el.innerHTML = `<p class="empty">${esc((x as Error).message)}</p>`;
+    }
+  }
+
   async function render() {
+    if (!source) return;
+    const id = ++renderId;
     document.querySelectorAll<HTMLButtonElement>('[data-range]').forEach((b) =>
       b.setAttribute('aria-pressed', String(b.dataset.range === state.range)),
     );
@@ -219,15 +271,24 @@ export function start(source: DataSource) {
     $('#error').hidden = true;
     try {
       const d = await source.load(state.range, state.offset);
+      if (id !== renderId) return; // a newer click already took over
       state.data = d;
       draw(d);
     } catch (err) {
+      if (id !== renderId) return;
+      if (err instanceof TokenRejected) {
+        localStorage.removeItem(TOKEN_KEY);
+        showGate('GoatCounter no longer accepts the saved token. Paste a new one.');
+        return;
+      }
       $('#error-text').textContent = (err as Error).message;
       $('#error').hidden = false;
       if (!state.data) board.classList.add('is-empty-error');
     } finally {
-      board.removeAttribute('aria-busy');
-      board.classList.remove('is-loading');
+      if (id === renderId) {
+        board.removeAttribute('aria-busy');
+        board.classList.remove('is-loading');
+      }
     }
   }
 
@@ -260,20 +321,18 @@ export function start(source: DataSource) {
     $('#period').textContent = periodLabel(d.range, d.period);
     $('#versus').textContent = `Compared with ${periodLabel(d.range, d.previous)}, the ${unit} before.`;
     $('#visitors').innerHTML = `<span class="stat__num">${nf.format(d.visitors.now)}</span>${change(d.visitors)}`;
-    $('#pageviews').innerHTML = `<span class="stat__num">${nf.format(d.pageviews.now)}</span>${change(d.pageviews)}`;
     drawChart();
     $('#pages').innerHTML = list(d.pages.map((r) => ({ ...r, label: r.key })), 'pages-list', 'No pages visited in this period.');
     $('#referrers').innerHTML = list(d.referrers, 'ref-list', 'No referrers in this period.');
     $('#countries').innerHTML = list(d.countries, 'country-list', 'No locations in this period.');
-    $('#regions').innerHTML = list(
-      d.regions.map((r) => ({ label: r.label, sub: r.country, now: r.now })),
-      'region-list',
-      'No regions in this period.',
-    );
     $('#map-top').innerHTML = list(d.countries.slice(0, 5), 'map-top-list', 'No locations in this period.');
     paintMap(d.countries);
+    regionsKey = '';
+    loadRegions();
   }
 
-  if (localStorage.getItem(TOKEN_KEY)) showBoard();
+  $('#sample-note').hidden = !setup.demo;
+  const saved = localStorage.getItem(TOKEN_KEY);
+  if (saved) showBoard(saved);
   else showGate();
 }

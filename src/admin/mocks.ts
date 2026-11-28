@@ -1,6 +1,6 @@
 // Sample data for the prototype. Numbers are made up but stable: the same
 // period always gives the same numbers, so stepping ‹ › back and forth agrees.
-import type { Dashboard, DataSource, RangeKind, Row } from './types';
+import type { Dashboard, DataSource, RangeKind, Region, Row } from './types';
 import { buckets, periods } from './period';
 
 function rng(seed: number) {
@@ -49,11 +49,9 @@ async function load(range: RangeKind, offset: number): Promise<Dashboard> {
   const rp = rng(previous.start.getTime() / 86_400_000);
   const perBucket = range === 'month' ? 42 : 1150;
   const days = buckets(range, period);
-  const prevDays = buckets(range, previous);
   const wave = (i: number, rand: () => number, growth: number) =>
     empty ? 0 : Math.round(perBucket * growth * (0.65 + 0.35 * Math.sin(i / 2.3) + rand() * 0.5) * (i % 7 === 5 || i % 7 === 6 ? (range === 'month' ? 0.7 : 1) : 1));
   const series = days.map((start, i) => ({ start, now: wave(i, r, 1.12), prev: wave(i, rp, 1) }));
-  if (range === 'month' && days.length > prevDays.length) series.length = prevDays.length;
   // A spike around a talk or paper release makes the chart look like real life.
   if (!empty && series.length > 12) series[12].now = Math.round(series[12].now * 2.6);
 
@@ -65,17 +63,21 @@ async function load(range: RangeKind, offset: number): Promise<Dashboard> {
     period,
     previous,
     visitors: { now: vNow, prev: vPrev },
-    pageviews: { now: Math.round(vNow * 2.3), prev: Math.round(vPrev * 2.2) },
     series,
     pages: z ? rows(PAGES, vNow * 0.9, r, rp) : [],
     countries: z
       ? rows(COUNTRIES.map(([k, , w]) => [k, w] as [string, number]), vNow * 0.4, r, rp, (k) => COUNTRIES.find((c) => c[0] === k)![1])
       : [],
-    regions: z
-      ? REGIONS.map(([label, country, w]) => ({ key: label, label, country, now: Math.round(vNow * 0.3 * w * (0.7 + r() * 0.4)) })).sort((a, b) => b.now - a.now)
-      : [],
     referrers: z ? rows(REFERRERS, vNow * 0.6, r, rp) : [],
   };
 }
 
-export const mockSource: DataSource = { load };
+async function regions(range: RangeKind, offset: number): Promise<Region[]> {
+  const d = await load(range, offset);
+  const r = rng(d.period.start.getTime() / 86_400_000 + 7);
+  return REGIONS.map(([label, country, w]) => ({ key: label, label, country, now: Math.round(d.visitors.now * 0.3 * w * (0.7 + r() * 0.4)) }))
+    .filter((x) => x.now > 0)
+    .sort((a, b) => b.now - a.now);
+}
+
+export const mockSource: DataSource = { load, regions };

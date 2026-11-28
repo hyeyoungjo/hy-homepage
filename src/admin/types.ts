@@ -32,16 +32,16 @@ export interface Dashboard {
   period: Period;
   previous: Period;
   visitors: Compared;
-  pageviews: Compared;
   /** One point per day (month) or per month (year), oldest first. */
   series: { start: Date; now: number; prev: number }[];
   pages: Row[];
   countries: Row[]; // key = ISO alpha-2
-  regions: Region[];
   referrers: Row[];
 }
 
 export interface DataSource {
   /** offset 0 = the period ending today, -1 = the one before, … */
   load(range: RangeKind, offset: number): Promise<Dashboard>;
+  /** Regions of the given countries; loaded only when the Regions tab opens. */
+  regions(range: RangeKind, offset: number, countries: Row[]): Promise<Region[]>;
 }

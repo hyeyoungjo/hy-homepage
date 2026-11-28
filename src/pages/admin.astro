@@ -1,6 +1,6 @@
 ---
 // Private analytics page. Not in the nav, not indexed, not counted.
-// Prototype: draws sample numbers from src/admin/mocks.ts.
+// Real numbers from GoatCounter; add ?demo to the URL for sample numbers.
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { worldShapes, MAP_WIDTH, MAP_HEIGHT } from '../lib/world-map';
 
@@ -28,7 +28,7 @@ const shapes = worldShapes();
     </section>
 
     <section id="board" class="board" hidden aria-labelledby="board-title">
-      <p class="sample-note">Sample numbers. Not connected to GoatCounter yet.</p>
+      <p id="sample-note" class="sample-note" hidden>Sample numbers, not your real visits. Remove <code>?demo</code> from the address to see real ones.</p>
 
       <header class="board__head">
         <h1 id="board-title">Analytics</h1>
@@ -52,7 +52,6 @@ const shapes = worldShapes();
 
       <div class="stats">
         <div class="stat"><h2 class="stat__label">Visitors</h2><p id="visitors" class="stat__value"></p></div>
-        <div class="stat"><h2 class="stat__label">Pageviews</h2><p id="pageviews" class="stat__value"></p></div>
       </div>
       <p id="versus" class="versus"></p>
 
@@ -102,7 +101,14 @@ const shapes = worldShapes();
 <script>
   import { start } from '../admin/dashboard';
   import { mockSource } from '../admin/mocks';
-  start(mockSource);
+  import { checkToken, goatcounterSource } from '../admin/goatcounter';
+
+  const demo = new URLSearchParams(location.search).has('demo');
+  start({
+    demo,
+    source: (token) => (demo ? mockSource : goatcounterSource(token)),
+    checkToken,
+  });
 </script>
 
 <style is:global>
