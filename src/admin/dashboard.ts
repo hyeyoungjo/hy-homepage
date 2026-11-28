@@ -215,35 +215,10 @@ export function start(setup: Setup) {
     b.textContent = open ? 'Show fewer' : `Show all ${b.dataset.count}`;
   });
 
-  // Location tabs (Map · Countries · Regions), arrow keys move between them.
-  const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-  const select = (t: HTMLButtonElement) => {
-    tabs.forEach((x) => {
-      const on = x === t;
-      x.setAttribute('aria-selected', String(on));
-      x.tabIndex = on ? 0 : -1;
-      $(`#${x.getAttribute('aria-controls')}`).hidden = !on;
-    });
-  };
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => {
-      select(t);
-      loadRegions();
-    });
-    t.addEventListener('keydown', (e) => {
-      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      if (!d) return;
-      const n = tabs[(i + d + tabs.length) % tabs.length];
-      select(n);
-      n.focus();
-      loadRegions();
-    });
-  });
-
-  /** Regions cost one request per country, so they load only when their tab is open. */
+  /** Regions cost one request per country, so they load once per period. */
   async function loadRegions() {
     const d = state.data;
-    if (!d || !source || $('#panel-regions').hidden) return;
+    if (!d || !source) return;
     const key = `${d.range}:${state.offset}`;
     if (regionsKey === key) return;
     regionsKey = key;
@@ -325,7 +300,6 @@ export function start(setup: Setup) {
     $('#pages').innerHTML = list(d.pages.map((r) => ({ ...r, label: r.key })), 'pages-list', 'No pages visited in this period.');
     $('#referrers').innerHTML = list(d.referrers, 'ref-list', 'No referrers in this period.');
     $('#countries').innerHTML = list(d.countries, 'country-list', 'No locations in this period.');
-    $('#map-top').innerHTML = list(d.countries.slice(0, 5), 'map-top-list', 'No locations in this period.');
     paintMap(d.countries);
     regionsKey = '';
     loadRegions();
