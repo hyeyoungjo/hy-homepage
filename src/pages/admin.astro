@@ -69,20 +69,25 @@ const shapes = worldShapes();
       </div>
 
       <section class="block block--loc" aria-labelledby="loc-title">
-        <h2 id="loc-title" class="block__title">Where visitors are</h2>
-        <svg class="map" viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} aria-hidden="true">
-            {shapes.map((s) => <path d={s.d} data-code={s.code} data-name={s.name}><title>{s.name}</title></path>)}
-        </svg>
-      <div class="cols cols--loc">
-          <section aria-labelledby="countries-title">
-            <h3 id="countries-title" class="loc-map__title">Countries</h3>
-            <div id="countries"></div>
-          </section>
-          <section aria-labelledby="regions-title">
-            <h3 id="regions-title" class="loc-map__title">Regions</h3>
-              <div id="regions"></div>
-            </section>
+        <div class="block__bar">
+          <h2 id="loc-title" class="block__title">Where visitors are</h2>
+          <div class="tabs" role="tablist" aria-label="Show locations as">
+            <button type="button" role="tab" id="tab-map" aria-controls="panel-map" aria-selected="true">Map</button>
+            <button type="button" role="tab" id="tab-countries" aria-controls="panel-countries" aria-selected="false" tabindex="-1">Countries</button>
+            <button type="button" role="tab" id="tab-regions" aria-controls="panel-regions" aria-selected="false" tabindex="-1">Regions</button>
+          </div>
         </div>
+        <div id="panel-map" role="tabpanel" aria-labelledby="tab-map" class="loc-map">
+          <svg class="map" viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} aria-hidden="true">
+            {shapes.map((s) => <path d={s.d} data-code={s.code} data-name={s.name}><title>{s.name}</title></path>)}
+          </svg>
+          <div>
+            <h3 class="loc-map__title">Top countries</h3>
+            <div id="map-top"></div>
+          </div>
+        </div>
+        <div id="panel-countries" role="tabpanel" aria-labelledby="tab-countries" hidden><div id="countries"></div></div>
+        <div id="panel-regions" role="tabpanel" aria-labelledby="tab-regions" hidden><div id="regions"></div></div>
       </section>
 
       <footer class="board__foot">
@@ -234,9 +239,16 @@ const shapes = worldShapes();
 
   /* Locations */
   .block--loc { margin-top: 3.5rem; }
-  .cols--loc { margin-top: 2rem; }
+  .block__bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 1.5rem; }
+  .tabs { display: inline-flex; gap: 0.25rem; }
+  .tabs [role='tab'] {
+    border: 0; background: none; padding: 0.3rem 0.7rem; cursor: pointer; border-radius: 6px;
+    font-size: 0.92rem; color: var(--color-muted);
+  }
+  .tabs [role='tab'][aria-selected='true'] { background: var(--color-code-bg); color: var(--color-fg); font-weight: 600; }
+  .loc-map { display: grid; grid-template-columns: 2fr 1fr; gap: 2rem; align-items: start; }
   .loc-map__title { font-family: var(--font-sans); font-size: 0.95rem; font-weight: 400; color: var(--color-muted); margin: 0 0 0.4rem; }
-  .map { width: 100%; max-width: 46rem; margin: 0 auto; height: auto; display: block; }
+  .map { width: 100%; height: auto; display: block; }
   .map path { fill: var(--map-0); stroke: #fff; stroke-width: 0.5; }
   .map path[data-level='1'] { fill: var(--map-1); }
   .map path[data-level='2'] { fill: var(--map-2); }
@@ -260,6 +272,7 @@ const shapes = worldShapes();
   @media (max-width: 760px) {
     .admin { padding-top: 1.5rem; }
     .cols { grid-template-columns: 1fr; gap: 2.5rem; }
+    .loc-map { grid-template-columns: 1fr; }
     .step__label { min-width: 0; }
     .stats { gap: 1rem 2.5rem; }
   }
