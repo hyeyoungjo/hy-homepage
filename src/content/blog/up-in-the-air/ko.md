@@ -3,6 +3,7 @@ title: 'Up in the Air (2009): 부조종사 없는 삶'
 subtitle: '감독: 제이슨 라이트먼 (Jason Reitman)'
 date: 2026-12-08
 tags: [movie]
+audio: /blog/up-in-the-air/ko.m4a
 ---
 
 <!-- read: 제목은 "Up in the Air, 이천구 년." 쉬고 "부조종사 없는 삶." 감독은 "감독, 제이슨 라이트먼." 괄호 속 영어 이름은 읽지 않기. -->

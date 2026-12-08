@@ -3,6 +3,7 @@ title: 'Up in the Air (2009): A Life Without a Co-Pilot'
 subtitle: Directed by Jason Reitman
 date: 2026-12-08
 tags: [movie]
+audio: /blog/up-in-the-air/en.m4a
 ---
 
 <!-- read: Title: "Up in the Air, two thousand nine." Pause, then "A Life Without a Co-Pilot." Then "Directed by Jason Reitman." -->
