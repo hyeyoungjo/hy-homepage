@@ -2,7 +2,7 @@
 title: 'Up in the Air (2009): A Life Without a Co-Pilot'
 subtitle: Directed by Jason Reitman
 year: 2009
-summary: 'On a man who flies around firing people, and whether a life without a co-pilot can be okay.'
+summary: 'Reflections on human relationships, the value of living alone, and what it means to be a co-pilot in someone else''s life.'
 date: 2026-12-08
 tags: [movie]
 cover: ./poster.jpg

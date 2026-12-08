@@ -2,7 +2,7 @@
 title: 'Up in the Air (2009): 부조종사 없는 삶'
 subtitle: '감독: 제이슨 라이트먼 (Jason Reitman)'
 year: 2009
-summary: '사람을 해고하러 비행기를 타는 남자, 그리고 부조종사 없는 삶도 괜찮을 수 있는지에 대해.'
+summary: '인간관계와 혼자 사는 삶의 가치, 그리고 누군가의 인생에서 부조종사가 된다는 것에 대한 생각.'
 date: 2026-12-08
 tags: [movie]
 cover: ./poster.jpg
