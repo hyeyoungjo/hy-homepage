@@ -5,6 +5,8 @@ date: 2026-12-08T20:00:00Z
 tags: [essay]
 cover: ../../projects/underwater/underwater.jpg
 coverAlt: '파랑, 하양, 분홍, 검정 잉크 위에 뽁뽁이와 그물망, 구겨진 비닐 자국이 겹쳐 찍힌 모노타이프 판화'
+audio: /blog/creating-with-ai/ko.m4a
+audioSeconds: 571
 ---
 
 ## 1. 창의적이라는 건 뭘까?

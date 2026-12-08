@@ -5,6 +5,8 @@ date: 2026-12-08T20:00:00Z
 tags: [essay]
 cover: ../../projects/underwater/underwater.jpg
 coverAlt: 'Monotype print in blue, white, pink, and black, layered with the prints of bubble wrap, mesh, and crumpled plastic'
+audio: /blog/creating-with-ai/en.m4a
+audioSeconds: 583
 ---
 
 ## 1. What Does It Mean to Be Creative?
