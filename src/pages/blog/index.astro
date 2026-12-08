@@ -1,4 +1,5 @@
 ---
+import { Image } from 'astro:assets';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import LangSwitch from '../../components/LangSwitch.astro';
 import { BLOG_TAGS } from '../../content.config';
@@ -18,6 +19,11 @@ const posts = await loadPosts();
       {
         posts.map((p) => (
           <li class="blog-list__item">
+            {p.main.data.cover && (
+              // Decorative here: the linked title next to it already names the post.
+              <Image class="blog-list__thumb" src={p.main.data.cover} alt="" widths={[72, 144]} sizes="72px" />
+            )}
+            <div>
             <a href={`/blog/${p.slug}`}>
               {p.en && <span class="blog-list__title" lang="en" data-lang-only="en">{p.en.data.title}</span>}
               {p.ko && <span class="blog-list__title" lang="ko" data-lang-only="ko">{p.ko.data.title}</span>}
@@ -32,6 +38,7 @@ const posts = await loadPosts();
                 </>
               ))}
             </p>
+            </div>
           </li>
         ))
       }

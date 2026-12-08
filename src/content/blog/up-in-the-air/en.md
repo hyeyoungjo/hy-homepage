@@ -3,6 +3,10 @@ title: 'Up in the Air (2009): A Life Without a Co-Pilot'
 subtitle: Directed by Jason Reitman
 date: 2026-12-08
 tags: [movie]
+cover: ./poster.jpg
+imdb: https://www.imdb.com/title/tt1193138/
+trailer: https://www.youtube.com/watch?v=En0DYdjMVoY
+coverAlt: 'Up in the Air movie poster with a sign reading George Clooney and Up in the Air above an airport window, where three travelers with suitcases stand in silhouette before a parked jet.'
 audio: /blog/up-in-the-air/en.m4a
 ---
 

@@ -1,5 +1,6 @@
 ---
 import { render } from 'astro:content';
+import { Image } from 'astro:assets';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import LangSwitch from '../../components/LangSwitch.astro';
 import { BLOG_TAGS } from '../../content.config';
@@ -11,7 +12,8 @@ export async function getStaticPaths() {
 }
 
 const { post } = Astro.props as { post: Post };
-const LISTEN = { en: 'Listen to this post, read by Hye-Young', ko: '혜영이 직접 읽은 녹음으로 듣기' };
+const TRAILER = { en: 'Trailer', ko: '예고편' };
+const LISTEN = { en: 'Listen to this post, read by the real Hye-Young, not AI.', ko: 'AI 말고 진짜 혜영이 읽어주는 녹음으로 듣기' };
 const versions = await Promise.all(
   (['en', 'ko'] as Lang[])
     .filter((l) => post[l])
@@ -41,8 +43,21 @@ const d = post.main.data;
     {
       versions.map(({ lang, entry, Content }) => (
         <div class="post__version prose" lang={lang} data-lang-only={lang}>
-          <h1>{entry.data.title}</h1>
-          {entry.data.subtitle && <p class="post__subtitle">{entry.data.subtitle}</p>}
+          <header class:list={['post__head', entry.data.cover && 'post__head--cover']}>
+            <div>
+              <h1>{entry.data.title}</h1>
+              {entry.data.subtitle && <p class="post__subtitle">{entry.data.subtitle}</p>}
+              {(entry.data.imdb || entry.data.trailer) && (
+                <p class="linkrow">
+                  {entry.data.imdb && <a class="linkrow__btn" href={entry.data.imdb} target="_blank" rel="noopener" lang="en">IMDb</a>}
+                  {entry.data.trailer && <a class="linkrow__btn" href={entry.data.trailer} target="_blank" rel="noopener">{TRAILER[lang]}</a>}
+                </p>
+              )}
+            </div>
+            {entry.data.cover && (
+              <Image class="post__cover" src={entry.data.cover} alt={entry.data.coverAlt!} widths={[160, 220]} sizes="160px" />
+            )}
+          </header>
           {entry.data.audio && (
             <figure class="post__audio">
               <figcaption>{LISTEN[lang]}</figcaption>

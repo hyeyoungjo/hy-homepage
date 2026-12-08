@@ -98,7 +98,7 @@ export const BLOG_TAGS = { movie: { en: 'Movie notes', ko: '영화 감상' } } a
 
 const blog = defineCollection({
   loader: glob({ pattern: '**/{en,ko}.md', base: './src/content/blog' }),
-  schema: z.object({
+  schema: ({ image }) => z.object({
     title: z.string(),
     // A short line under the title, e.g. the director of a film.
     subtitle: z.string().optional(),
@@ -107,7 +107,16 @@ const blog = defineCollection({
     // Her own reading of this version, under public/ (e.g. /blog/<slug>/en.mp3).
     // Leave it out until the recording exists; no player is shown without it.
     audio: z.string().optional(),
+    // Co-located image (e.g. ./poster.jpg): shown beside the title and as the thumbnail in the list.
+    cover: image().optional(),
+    // The work the post is about, shown as a button under the title (e.g. its IMDb page).
+    imdb: z.string().url().optional(),
+    trailer: z.string().url().optional(),
+    coverAlt: z.string().optional(),
     draft: z.boolean().default(false),
+  })
+  .refine((d) => !d.cover || d.coverAlt?.trim(), {
+    message: '`cover` needs a `coverAlt` describing the image',
   }),
 });
 
