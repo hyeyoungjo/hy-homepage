@@ -519,9 +519,24 @@ html[data-lang='ko'] [data-lang-only='en'] { display: none; }
 .post__meta { color: var(--color-muted); font-size: 0.9rem; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
 .post__body h2:first-child { margin-top: 2rem; }
 @media (max-width: 560px) {
-  .post__head--cover { grid-template-columns: 96px minmax(0, 1fr); gap: 1rem; }
+  /* Phones: poster above the title so the title and summary get the full width. */
+  .post__head--cover { grid-template-columns: 1fr; gap: 1rem; margin-top: 1.25rem; }
   .post__cover { width: 96px; }
-  .post__head h1 { font-size: 1.6rem; }
+  .post__head h1 { font-size: 1.45rem; }
+  .post__summary { font-size: 1rem; }
+  .post__subtitle, .post__meta { font-size: 0.875rem; }
+  .post__body h2 { font-size: 1.3rem; margin-top: 2.25rem; }
+  .post__listen { margin-top: 0.9rem; }
+  /* Like the Work list on phones: a 110px cover on the left, the words on the right, a rule between posts.
+     The cover keeps its own shape; a poster cropped square loses its title. */
+  .blog-grid { grid-template-columns: 1fr; gap: 0; margin-top: 1rem; }
+  .blog-grid__item { padding: 1.25rem 0; border-bottom: 1px solid var(--color-border); }
+  .blog-grid__link { display: grid; grid-template-columns: 110px minmax(0, 1fr); column-gap: 1rem; row-gap: 0.3rem; align-content: start; }
+  .blog-grid__cover { grid-column: 1; grid-row: 1 / span 3; width: 110px; margin: 0; }
+  .blog-grid__title, .blog-grid__summary, .blog-grid__meta { grid-column: 2; }
+  .blog-grid__title { font-size: 1.05rem; }
+  .blog-grid__summary { font-size: 0.875rem; }
+  .blog-grid__meta { font-size: 0.8rem; }
 }
 
 /* Listen: the post's main action, filled; IMDb and Trailer stay outlined beside it. */

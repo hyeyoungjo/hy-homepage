@@ -27,7 +27,7 @@ While preparing for my PhD preliminary exam, I had the opportunity to explore th
 
 Much of my previous research has focused on helping people turn their ideas into visual content.
 
-In one project, I explored how people could communicate their ideas through video collages. In another, I explored how filmmakers could use maps and street-view imagery to plan and generate videos set in real-world locations.
+In one project, I explored how people could communicate their ideas through [video collages](/collagevis/). In another, I explored how filmmakers could use [maps and street-view imagery](/map2video/) to plan and generate videos set in real-world locations.
 
 What motivated me was the gap between what people imagine and what they can actually create.
 
