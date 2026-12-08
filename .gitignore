@@ -19,3 +19,6 @@ pnpm-debug.log*
 
 # macOS
 .DS_Store
+
+# raw section takes from /record (the joined file goes to public/blog/)
+.recordings/

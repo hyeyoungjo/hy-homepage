@@ -1,0 +1,409 @@
+---
+// Private page for reading blog posts aloud, a paragraph or a few sentences at a time.
+// Not in the nav, not indexed, not counted. Saving works under `npm run dev` only
+// (see src/plugins/vite-recorder.mjs); the deployed copy just says so.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { loadPosts, type Lang } from '../lib/blog';
+import { markStress } from '../lib/stress';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** Markdown body -> sections split at `## ` headings, as plain text to read from.
+ *  `<!-- read: ... -->` in the markdown is a reading note: hidden on the blog,
+ *  shown here under the paragraph it sits in (or on its own, between paragraphs). */
+const NOTE = /<!--\s*read:\s*([\s\S]*?)-->/g;
+const plain = (s: string) =>
+  s
+    .replace(/<[^>]+>/g, '') // inline lang spans, <i>
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // images are not read
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|\*|__|_)(.+?)\1/g, '$2')
+    .trim();
+type Para = { text: string; notes: string[]; html?: string };
+/** One recording unit and its take key (a hash of its text, so takes survive re-splitting elsewhere). */
+type Clip = { key: string; label: string; heading: string; headingHtml?: string; paras: Para[] };
+const SHORT = 50; // characters; shorter paragraphs are read together with the next one
+const LONG = { en: 200, ko: 110 }; // characters; longer units are cut at sentence ends
+
+const keyOf = (heading: string, paras: Para[]) =>
+  createHash('sha1').update(heading + '\n' + paras.map((p) => p.text).join('\n')).digest('hex').slice(0, 12);
+
+/** Takes already on disk (dev only; the built site has none and splits everything). */
+const recordedKeys = (slug: string, lang: string) => {
+  try {
+    return new Set(fs.readdirSync(path.join(process.cwd(), '.recordings', slug, lang)).map((f) => f.split('.')[0]));
+  } catch {
+    return new Set<string>();
+  }
+};
+
+/** Cut a long unit into runs of whole sentences, each at most `max` characters (one sentence may be longer). */
+function splitLong(paras: Para[], max: number): Para[][] {
+  type Piece = { text: string; notes: string[]; para: number };
+  const pieces: Piece[] = paras.flatMap((p, i) => {
+    // A sentence ends at . ? ! … (plus closing quotes or brackets) followed by a space: "존재하나?'였다" stays whole.
+    const sentences = p.text.split(/(?<=[.?!…]["”’')\]]*)\s+/).filter(Boolean);
+    return sentences.map((t, k) => ({ text: t, notes: k === sentences.length - 1 ? p.notes : [], para: i }));
+  });
+  const chunks: Piece[][] = [];
+  for (const piece of pieces) {
+    const cur = chunks.at(-1);
+    const len = cur ? cur.reduce((a, x) => a + x.text.length + 1, 0) : Infinity;
+    if (cur && len + piece.text.length <= max) cur.push(piece);
+    else chunks.push([piece]);
+  }
+  // Sentences from the same paragraph stay one paragraph on the card.
+  return chunks.map((c) =>
+    c.reduce<Para[]>((out, x, i) => {
+      if (i > 0 && c[i - 1].para === x.para) {
+        out.at(-1)!.text += ' ' + x.text;
+        out.at(-1)!.notes.push(...x.notes);
+      } else out.push({ text: x.text, notes: [...x.notes] });
+      return out;
+    }, []),
+  );
+}
+
+const toClips = (title: string, subtitle: string | undefined, body: string, lang: Lang, recorded: Set<string>): Clip[] => {
+  const [intro, ...rest] = body.split(/^## /m);
+  const paras = (t: string) =>
+    t
+      .split(/\n{2,}/)
+      .map((block) => ({ text: plain(block.replace(NOTE, '')), notes: [...block.matchAll(NOTE)].map((m) => m[1].trim()) }))
+      .filter((x) => x.text || x.notes.length);
+  // Title, subtitle and any notes above the first heading are one clip.
+  const titleParas = [...(subtitle ? [{ text: subtitle, notes: [] }] : []), ...paras(intro)];
+  const clips: Clip[] = [{ key: keyOf(title, titleParas), label: 'Title', heading: title, paras: titleParas }];
+  rest.forEach((chunk, s) => {
+    const [rawHeading, ...lines] = chunk.split('\n');
+    const heading = plain(rawHeading);
+    const groups: Para[][] = [];
+    let pending: Para[] = [];
+    for (const p of paras(lines.join('\n'))) {
+      if (!p.text && groups.length) {
+        groups.at(-1)!.at(-1)!.notes.push(...p.notes); // a note on its own belongs to the paragraph above
+        continue;
+      }
+      pending.push(p);
+      if (p.text.length >= SHORT) {
+        groups.push(pending);
+        pending = [];
+      }
+    }
+    if (pending.length) groups.length ? groups.at(-1)!.push(...pending) : groups.push(pending);
+    // Long units are cut at sentence ends, unless they were already recorded whole.
+    const units = groups.flatMap((g, k) => {
+      const h = k === 0 ? heading : '';
+      const length = g.reduce((a, p) => a + p.text.length, 0);
+      if (length <= LONG[lang] || recorded.has(keyOf(h, g))) return [{ h, paras: g }];
+      return splitLong(g, LONG[lang]).map((paras, j) => ({ h: j === 0 ? h : '', paras }));
+    });
+    units.forEach((u, k) => clips.push({ key: keyOf(u.h, u.paras), label: `${s + 1}·${k + 1}`, heading: u.h, paras: u.paras }));
+  });
+  // Stressed syllables in bold for every English word (both versions quote English).
+  for (const c of clips) {
+    c.headingHtml = markStress(c.heading);
+    for (const p of c.paras) p.html = markStress(p.text);
+  }
+  return clips;
+};
+
+const posts = (await loadPosts()).map((p) => ({
+  slug: p.slug,
+  title: p.main.data.title,
+  langs: Object.fromEntries(
+    (['en', 'ko'] as Lang[])
+      .filter((l) => p[l])
+      .map((l) => [
+        l,
+        { audio: p[l]!.data.audio, sections: toClips(p[l]!.data.title, p[l]!.data.subtitle, p[l]!.body ?? '', l, recordedKeys(p.slug, l)) },
+      ]),
+  ),
+}));
+---
+
+<BaseLayout title="Record" noindex>
+  <div class="rec container prose">
+    <h1>Record</h1>
+    <p id="rec-offline" class="rec__note" role="alert" hidden>
+      Saving only works on your computer. Run <code>npm run dev</code> and open <code>localhost:4321/record</code>.
+    </p>
+
+    <section class="rec__section is-active rec__name" aria-labelledby="rec-name-title">
+      <div class="rec__row">
+        <h2 id="rec-name-title" class="rec__heading">Name on the home page</h2>
+      </div>
+      <div class="rec__text"><p>Hi, I'm Hye-Young.</p></div>
+      <div class="rec__actions">
+        <button id="rec-name" type="button" class="rec__btn">● Record</button>
+        <audio id="rec-name-audio" controls preload="none" src="/hi-im-hyeyoung.mp3" aria-label="Current name recording"></audio>
+      </div>
+      <p id="rec-name-status" class="rec__hint" role="status">Saving replaces the recording on the home page.</p>
+    </section>
+
+    <div class="rec__pick">
+      <label>Post
+        <select id="rec-post">
+          {posts.map((p) => <option value={p.slug}>{p.title}</option>)}
+        </select>
+      </label>
+      <div class="lang-switch" role="group" aria-label="Language to read">
+        <button type="button" data-rec-lang="en">English</button>
+        <button type="button" data-rec-lang="ko" lang="ko">한국어</button>
+      </div>
+    </div>
+
+    <div class="rec__bar">
+      <div class="rec__meter" aria-hidden="true"><span id="rec-level"></span></div>
+      <p class="rec__hint">Press <kbd>R</kbd> to start or stop the highlighted paragraph. Click a paragraph to move to it.</p>
+    </div>
+
+    <ol id="rec-sections" class="rec__sections"></ol>
+
+    <div class="rec__final">
+      <button id="rec-build" type="button" class="rec__btn rec__btn--main">Join paragraphs and add to post</button>
+      <p id="rec-status" role="status"></p>
+      <audio id="rec-result" controls hidden></audio>
+    </div>
+  </div>
+
+  <script type="application/json" id="rec-data" set:html={JSON.stringify(posts)} />
+</BaseLayout>
+
+<script>
+  type Section = { key: string; label: string; heading: string; headingHtml: string; paras: { text: string; notes: string[]; html: string }[] };
+  type Post = { slug: string; title: string; langs: Record<string, { audio?: string; sections: Section[] }> };
+
+  const posts: Post[] = JSON.parse(document.getElementById('rec-data')!.textContent!);
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const list = $<HTMLOListElement>('rec-sections');
+  const status = $<HTMLParagraphElement>('rec-status');
+  const result = $<HTMLAudioElement>('rec-result');
+  const postSelect = $<HTMLSelectElement>('rec-post');
+  const langButtons = document.querySelectorAll<HTMLButtonElement>('[data-rec-lang]');
+
+  let slug = localStorage.getItem('rec-slug') ?? posts[0]?.slug;
+  if (!posts.some((p) => p.slug === slug)) slug = posts[0]?.slug;
+  let lang = localStorage.getItem('rec-lang') ?? 'en';
+  let takes: Record<string, string> = {};
+  let active = 0;
+  let recorder: MediaRecorder | null = null;
+  let stream: MediaStream | null = null;
+
+  const post = () => posts.find((p) => p.slug === slug)!;
+  const sections = () => post().langs[lang]?.sections ?? [];
+  const api = (p: string, q: Record<string, string | number>) =>
+    `/__record/${p}?${new URLSearchParams({ slug, lang, ...Object.fromEntries(Object.entries(q).map(([k, v]) => [k, String(v)])) })}`;
+
+  async function loadTakes() {
+    try {
+      const r = await fetch(api('takes', {}));
+      if (!r.ok) throw new Error();
+      takes = (await r.json()).takes;
+    } catch {
+      takes = {};
+      $('rec-offline').hidden = false;
+    }
+  }
+
+  function render() {
+    postSelect.value = slug;
+    langButtons.forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.recLang === lang));
+      b.disabled = !post().langs[b.dataset.recLang!];
+    });
+    if (!post().langs[lang]) lang = Object.keys(post().langs)[0];
+    const audio = post().langs[lang].audio;
+    result.hidden = !audio;
+    if (audio) result.src = audio;
+
+    list.lang = lang;
+    list.innerHTML = '';
+    sections().forEach((s, i) => {
+      const li = document.createElement('li');
+      li.className = 'rec__section' + (i === active ? ' is-active' : '');
+      const recording = recorder?.state === 'recording' && i === active;
+      li.innerHTML = `
+        <div class="rec__row">
+          <span class="rec__num">${s.label}</span>
+          ${s.heading ? '<h2 class="rec__heading"></h2>' : '<span class="rec__heading"></span>'}
+          <span class="rec__done">${takes[s.key] ? '✓ recorded' : ''}</span>
+        </div>
+        <div class="rec__text"></div>
+        <div class="rec__actions" lang="en">
+          <button type="button" class="rec__btn ${recording ? 'is-recording' : ''}" data-act="rec">${recording ? '■ Stop' : takes[s.key] ? '● Retake' : '● Record'}</button>
+          ${takes[s.key] ? `<audio controls preload="none" src="/__record/take/${slug}/${lang}/${takes[s.key]}?t=${Date.now()}" aria-label="Take ${s.label}"></audio>` : ''}
+        </div>`;
+      li.querySelector('.rec__heading')!.innerHTML = s.headingHtml;
+      if (s.heading && i > 0) li.classList.add('rec__section--first');
+      const text = li.querySelector('.rec__text')!;
+      s.paras.forEach((p) => {
+        // html is built from the post's own text at build time, escaped, with only <b> added.
+        if (p.text) text.appendChild(Object.assign(document.createElement('p'), { innerHTML: p.html }));
+        p.notes.forEach((n) => text.appendChild(Object.assign(document.createElement('p'), { className: 'rec__read', textContent: `↳ ${n}` })));
+      });
+      li.addEventListener('click', (e) => {
+        const onButton = (e.target as HTMLElement).closest('[data-act="rec"]');
+        // While recording, only the Stop button acts; other cards must not steal the take.
+        if (recorder?.state === 'recording') {
+          if (onButton && i === active) toggle();
+          return;
+        }
+        if (active !== i) {
+          active = i;
+          localStorage.setItem(`rec-active:${slug}:${lang}`, String(i));
+          render();
+        }
+        if (onButton) toggle();
+      });
+      list.appendChild(li);
+    });
+  }
+
+  async function ensureMic() {
+    if (stream) return stream;
+    // Raw voice: no browser noise suppression or auto gain, which smear a quiet room.
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+    });
+    const ctx = new AudioContext();
+    const analyser = ctx.createAnalyser();
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Float32Array(analyser.fftSize);
+    const bar = $('rec-level');
+    const tick = () => {
+      analyser.getFloatTimeDomainData(buf);
+      const peak = buf.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      bar.style.width = `${Math.min(100, peak * 100)}%`;
+      bar.classList.toggle('is-hot', peak > 0.95);
+      requestAnimationFrame(tick);
+    };
+    tick();
+    return stream;
+  }
+
+  /** Record until stop() and hand back the blob and a file extension. */
+  async function capture(onDone: (blob: Blob, ext: string) => void) {
+    const s = await ensureMic();
+    const chunks: Blob[] = [];
+    const r = new MediaRecorder(s);
+    r.ondataavailable = (e) => chunks.push(e.data);
+    r.onstop = () => {
+      const type = r.mimeType;
+      onDone(new Blob(chunks, { type }), type.includes('mp4') ? 'mp4' : type.includes('ogg') ? 'ogg' : 'webm');
+    };
+    r.start();
+    return r;
+  }
+
+  const nameBtn = $<HTMLButtonElement>('rec-name');
+  const nameAudio = $<HTMLAudioElement>('rec-name-audio');
+  const nameStatus = $('rec-name-status');
+  let nameRec: MediaRecorder | null = null;
+  nameBtn.addEventListener('click', async () => {
+    if (recorder?.state === 'recording') return;
+    if (nameRec?.state === 'recording') return nameRec.stop();
+    nameRec = await capture(async (blob, ext) => {
+      nameBtn.textContent = '● Retake';
+      nameBtn.classList.remove('is-recording');
+      nameStatus.textContent = 'Saving…';
+      const r = await fetch(`/__record/name?ext=${ext}`, { method: 'POST', body: blob });
+      nameStatus.textContent = r.ok ? 'Saved. This is now the home page recording.' : `Not saved: ${(await r.json()).error}`;
+      nameAudio.src = `/hi-im-hyeyoung.mp3?t=${Date.now()}`;
+    });
+    nameBtn.textContent = '■ Stop';
+    nameBtn.classList.add('is-recording');
+  });
+
+  async function toggle() {
+    if (recorder?.state === 'recording') return recorder.stop();
+    if (nameRec?.state === 'recording') return;
+    const i = active;
+    const key = sections()[i].key;
+    recorder = await capture(async (blob, ext) => {
+      status.textContent = `Saving ${sections()[i].label}…`;
+      const r = await fetch(api('take', { key, ext }), { method: 'POST', body: blob });
+      status.textContent = r.ok ? `${sections()[i].label} saved.` : `Could not save ${sections()[i].label}: ${(await r.json()).error}`;
+      if (r.ok) takes[key] = (await r.json()).file;
+      // Stay on the section so the take can be heard and redone; moving on is a click on the next card.
+      render();
+    });
+    render();
+  }
+
+  $('rec-build').addEventListener('click', async () => {
+    status.textContent = 'Joining paragraphs…';
+    // Units that open a new section get a longer pause before them.
+    const starts = sections().flatMap((c, i) => (i > 0 && c.heading ? [i] : [])).join(',');
+    const keys = sections().map((c) => c.key).join(',');
+    const r = await fetch(api('build', { keys, starts }), { method: 'POST' });
+    const body = await r.json();
+    if (!r.ok) return (status.textContent = `Not saved: ${body.error}`);
+    const m = Math.floor(body.seconds / 60);
+    status.textContent = `Added to the post as ${body.url} (${m}:${String(body.seconds % 60).padStart(2, '0')}). Listen below, then commit.`;
+    // Writing `audio:` into the post makes the dev server reload this page; keep the message across it.
+    sessionStorage.setItem('rec-status', status.textContent);
+    post().langs[lang].audio = body.url;
+    result.src = `${body.url}?t=${Date.now()}`;
+    result.hidden = false;
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'r' || e.metaKey || e.ctrlKey || (e.target as HTMLElement).matches('input, select, textarea')) return;
+    e.preventDefault();
+    toggle();
+  });
+
+  const switchTo = async (s: string, l: string) => {
+    if (recorder?.state === 'recording') return;
+    slug = s;
+    lang = l;
+    localStorage.setItem('rec-slug', slug);
+    localStorage.setItem('rec-lang', lang);
+    await loadTakes();
+    // Only she moves the highlight: reopen on the section she last clicked, else the first.
+    const saved = Number(localStorage.getItem(`rec-active:${slug}:${lang}`));
+    active = saved >= 0 && saved < sections().length ? saved : 0;
+    render();
+  };
+  postSelect.addEventListener('change', () => switchTo(postSelect.value, lang));
+  langButtons.forEach((b) => b.addEventListener('click', () => switchTo(slug, b.dataset.recLang!)));
+  switchTo(slug, lang);
+  status.textContent = sessionStorage.getItem('rec-status') ?? '';
+  sessionStorage.removeItem('rec-status');
+</script>
+
+<style is:global>
+  /* Global: the section cards are built in script, outside Astro's scoped styles. */
+  .rec { padding-top: 2rem; padding-bottom: 4rem; }
+  .rec__note { background: var(--color-code-bg); border-radius: var(--radius); padding: 0.75rem 1rem; }
+  .rec__pick { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
+  .rec__pick select { font: inherit; margin-left: 0.5rem; max-width: 22rem; }
+  .rec__bar { position: sticky; top: var(--header-h); background: var(--color-bg); padding: 0.75rem 0; z-index: 5; }
+  .rec__meter { height: 6px; background: var(--color-border); border-radius: 3px; overflow: hidden; }
+  .rec__meter span { display: block; height: 100%; width: 0; background: #2f6f5e; transition: width 60ms linear; }
+  .rec__meter span.is-hot { background: #c0392b; }
+  .rec__hint { color: var(--color-muted); font-size: 0.85rem; margin: 0.4rem 0 0; }
+  .rec__sections { list-style: none; padding: 0; margin: 1rem 0; }
+  .rec__section { border: 1px solid var(--color-border); border-radius: var(--radius); padding: 1rem 1.25rem; margin: 0 0 1rem; cursor: pointer; opacity: 0.55; }
+  .rec__section.is-active { opacity: 1; border-color: var(--color-fg); cursor: default; }
+  .rec__row { display: flex; align-items: baseline; gap: 0.75rem; }
+  .rec__num { color: var(--color-muted); font-size: 0.85rem; }
+  .rec__heading { font-size: 1.2rem; margin: 0; flex: 1; }
+  .rec__done { color: #2f6f5e; font-size: 0.85rem; white-space: nowrap; }
+  .rec__text p { font-size: 1.2rem; line-height: 1.75; margin: 0.75rem 0; }
+  .rec__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.75rem; }
+  .rec__actions audio { height: 2.2rem; }
+  .rec__btn { font: inherit; font-size: 0.9rem; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-fg); border-radius: 999px; padding: 0.35rem 1rem; cursor: pointer; }
+  .rec__btn.is-recording { background: #c0392b; border-color: #c0392b; color: #fff; }
+  .rec__btn--main { background: var(--color-fg); color: var(--color-bg); }
+  .rec__final { border-top: 1px solid var(--color-border); padding-top: 1.25rem; }
+  .rec__final audio { width: 100%; margin-top: 0.5rem; }
+  .rec__name { margin-bottom: 2rem; }
+  .rec__section--first { margin-top: 2.25rem; }
+  .rec__sections .rec__section { margin-bottom: 0.6rem; }
+  .rec__text b, .rec__heading b { font-weight: 700; }
+  .rec__heading { font-weight: 400; } /* so the bold stressed syllables stand out */
+  .rec__text p.rec__read { font-size: 0.9rem; line-height: 1.5; color: #8a5a00; margin: -0.4rem 0 0.9rem; }
+</style>
