@@ -97,23 +97,13 @@ Perhaps the question is not simply what we can delegate to AI, but what we want 
 
 ## 6. Why I Am Writing This Blog
 
-This is also part of the reason I decided to start writing this blog.
+This is also part of the reason I started writing this blog. I wanted to document the thoughts that come to mind while watching films, explore questions that interest me, and practice communicating my ideas to others.
 
-AI could probably write a more sophisticated analysis of a film than I could. It could identify cinematic techniques that I didn't notice, offer interpretations that I hadn't considered, and express those ideas in better English.
+Of course, I use AI in the process of writing these posts. It helps me organize my scattered thoughts and refine my English. But I want to do the work of noticing things in a film and forming my own opinions about them myself.
 
-It could even read the entire post aloud more fluently than I could.
+That is also why I record these posts in my own voice. AI could generate a much more fluent and natural-sounding English narration, but what I want is not necessarily a polished audio recording. I want to become better at communicating my thoughts in English.
 
-But that would defeat part of the purpose of writing this blog.
-
-I want to become better at observing things, forming my own opinions, organizing my thoughts, and communicating them to others.
-
-That is also why I am recording these posts in my own voice. Speaking about my thoughts in English is something I want to get better at, even if the recordings aren't perfect.
-
-I am not particularly interested in making the process as efficient as possible.
-
-In this case, the process itself is something I value.
-
-That doesn't mean I won't use AI along the way. I am interested in finding ways to work with it that help me develop these abilities rather than simply compensate for the abilities I don't yet have.
+To me, what matters is not doing everything on my own, but being able to choose what I want to gain from the process. I want to find ways to work with AI while continuing to practice the abilities I personally want to develop.
 
 ## 7. Becoming Better Creators
 
