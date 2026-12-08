@@ -42,8 +42,9 @@ const recordedKeys = (slug: string, lang: string) => {
 function splitLong(paras: Para[], max: number): Para[][] {
   type Piece = { text: string; notes: string[]; para: number };
   const pieces: Piece[] = paras.flatMap((p, i) => {
-    // A sentence ends at . ? ! … (plus closing quotes or brackets) followed by a space: "존재하나?'였다" stays whole.
-    const sentences = p.text.split(/(?<=[.?!…]["”’')\]]*)\s+/).filter(Boolean);
+    // A sentence ends at . ? ! … (plus closing quotes or brackets), then a space, then anything but a
+    // lowercase letter: "존재하나?'였다" and "“What's in Your Backpack?” speech" stay whole.
+    const sentences = p.text.split(/(?<=[.?!…]["”’')\]]*)\s+(?![a-z])/).filter(Boolean);
     return sentences.map((t, k) => ({ text: t, notes: k === sentences.length - 1 ? p.notes : [], para: i }));
   });
   const chunks: Piece[][] = [];
