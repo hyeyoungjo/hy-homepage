@@ -1,0 +1,27 @@
+---
+// EN / 한국어 switch for pages that carry both languages.
+// The choice lives on <html data-lang> (set early in BaseLayout) and in localStorage.
+---
+
+<div class="lang-switch" role="group" aria-label="Language">
+  <button type="button" data-set-lang="en" lang="en">English</button>
+  <button type="button" data-set-lang="ko" lang="ko">한국어</button>
+</div>
+
+<script>
+  const root = document.documentElement;
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-set-lang]');
+  const sync = () =>
+    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.setLang === root.dataset.lang)));
+  buttons.forEach((b) =>
+    b.addEventListener('click', () => {
+      const lang = b.dataset.setLang!;
+      root.dataset.lang = lang;
+      localStorage.setItem('lang', lang);
+      // Pause the other version's reading so two voices never overlap.
+      document.querySelectorAll('audio').forEach((a) => a.pause());
+      sync();
+    }),
+  );
+  sync();
+</script>

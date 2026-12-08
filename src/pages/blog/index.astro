@@ -1,0 +1,40 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import LangSwitch from '../../components/LangSwitch.astro';
+import { BLOG_TAGS } from '../../content.config';
+import { loadPosts } from '../../lib/blog';
+import { fmtNewsDate } from '../../lib/site';
+
+const posts = await loadPosts();
+---
+
+<BaseLayout title="Blog" description="Notes on films and other things · Hye-Young Jo" bilingual>
+  <div class="container section prose">
+    <div class="blog-head">
+      <h1>Blog</h1>
+      <LangSwitch />
+    </div>
+    <ul class="blog-list">
+      {
+        posts.map((p) => (
+          <li class="blog-list__item">
+            <a href={`/blog/${p.slug}`}>
+              {p.en && <span class="blog-list__title" lang="en" data-lang-only="en">{p.en.data.title}</span>}
+              {p.ko && <span class="blog-list__title" lang="ko" data-lang-only="ko">{p.ko.data.title}</span>}
+            </a>
+            <p class="blog-list__meta">
+              <time datetime={p.main.data.date.toISOString().slice(0, 10)}>{fmtNewsDate(p.main.data.date)}</time>
+              {p.main.data.tags.map((t) => (
+                <>
+                  {' · '}
+                  <span lang="en" data-lang-only="en">{BLOG_TAGS[t].en}</span>
+                  <span lang="ko" data-lang-only="ko">{BLOG_TAGS[t].ko}</span>
+                </>
+              ))}
+            </p>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</BaseLayout>

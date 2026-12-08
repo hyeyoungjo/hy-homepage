@@ -1,0 +1,59 @@
+---
+import { render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import LangSwitch from '../../components/LangSwitch.astro';
+import { BLOG_TAGS } from '../../content.config';
+import { loadPosts, type Lang, type Post } from '../../lib/blog';
+import { fmtNewsDate } from '../../lib/site';
+
+export async function getStaticPaths() {
+  return (await loadPosts()).map((post) => ({ params: { slug: post.slug }, props: { post } }));
+}
+
+const { post } = Astro.props as { post: Post };
+const LISTEN = { en: 'Listen to this post, read by Hye-Young', ko: '혜영이 직접 읽은 녹음으로 듣기' };
+const versions = await Promise.all(
+  (['en', 'ko'] as Lang[])
+    .filter((l) => post[l])
+    .map(async (lang) => ({ lang, entry: post[lang]!, Content: (await render(post[lang]!)).Content })),
+);
+const d = post.main.data;
+---
+
+<BaseLayout title={post.main.data.title} bilingual>
+  <article class="post container">
+    <div class="prose">
+      <div class="post__top">
+        <a class="project__back" href="/blog">← Blog</a>
+        {versions.length > 1 && <LangSwitch />}
+      </div>
+      <p class="post__meta">
+        <time datetime={d.date.toISOString().slice(0, 10)}>{fmtNewsDate(d.date)}</time>
+        {d.tags.map((t) => (
+          <>
+            {' · '}
+            <span lang="en" data-lang-only="en">{BLOG_TAGS[t].en}</span>
+            <span lang="ko" data-lang-only="ko">{BLOG_TAGS[t].ko}</span>
+          </>
+        ))}
+      </p>
+    </div>
+    {
+      versions.map(({ lang, entry, Content }) => (
+        <div class="post__version prose" lang={lang} data-lang-only={lang}>
+          <h1>{entry.data.title}</h1>
+          {entry.data.subtitle && <p class="post__subtitle">{entry.data.subtitle}</p>}
+          {entry.data.audio && (
+            <figure class="post__audio">
+              <figcaption>{LISTEN[lang]}</figcaption>
+              <audio controls preload="metadata" src={entry.data.audio} aria-label={LISTEN[lang]} />
+            </figure>
+          )}
+          <div class="project__body post__body">
+            <Content />
+          </div>
+        </div>
+      ))
+    }
+  </article>
+</BaseLayout>

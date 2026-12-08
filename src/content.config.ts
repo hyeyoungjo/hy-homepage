@@ -91,4 +91,24 @@ const news = defineCollection({
     }),
 });
 
-export const collections = { projects, news };
+// "blog" collection — one folder per post, one file per language:
+//   src/content/blog/<slug>/en.md and ko.md
+// Entry ids are "<slug>/en" and "<slug>/ko"; the post page pairs them by folder.
+export const BLOG_TAGS = { movie: { en: 'Movie notes', ko: '영화 감상' } } as const;
+
+const blog = defineCollection({
+  loader: glob({ pattern: '**/{en,ko}.md', base: './src/content/blog' }),
+  schema: z.object({
+    title: z.string(),
+    // A short line under the title, e.g. the director of a film.
+    subtitle: z.string().optional(),
+    date: z.coerce.date(),
+    tags: z.array(z.enum(Object.keys(BLOG_TAGS) as [keyof typeof BLOG_TAGS])).default([]),
+    // Her own reading of this version, under public/ (e.g. /blog/<slug>/en.mp3).
+    // Leave it out until the recording exists; no player is shown without it.
+    audio: z.string().optional(),
+    draft: z.boolean().default(false),
+  }),
+});
+
+export const collections = { projects, news, blog };

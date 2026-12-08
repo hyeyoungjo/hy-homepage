@@ -7,15 +7,18 @@ interface Props {
   theme?: 'light' | 'dark';
   /** Private page: keep it out of search engines and out of the visit count. */
   noindex?: boolean;
+  /** Page carries English and Korean; show one, picked before first paint. */
+  bilingual?: boolean;
 }
 
-const { title = 'Hye-Young Jo', description = '', theme = 'light', noindex = false } = Astro.props;
+const { title = 'Hye-Young Jo', description = '', theme = 'light', noindex = false, bilingual = false } = Astro.props;
 const pageTitle = title === 'Hye-Young Jo' ? title : `${title} · Hye-Young Jo`;
 
 const nav = [
   { label: 'Home', href: '/' },
   { label: 'Work', href: '/work' },
   { label: 'News', href: '/news' },
+  { label: 'Blog', href: '/blog' },
 ];
 ---
 
@@ -28,6 +31,15 @@ const nav = [
     {description && <meta name="description" content={description} />}
     {noindex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="icon" href="/favicon.ico" />
+    {
+      bilingual && (
+        <script is:inline>
+          // Saved choice first, else the browser's language. Runs before paint so the other language never flashes.
+          document.documentElement.dataset.lang =
+            localStorage.getItem('lang') || (navigator.language.startsWith('ko') ? 'ko' : 'en');
+        </script>
+      )
+    }
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
