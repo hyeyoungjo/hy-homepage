@@ -5,6 +5,8 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { loadPosts, type Lang } from '../lib/blog';
 import { markStress } from '../lib/stress';
+// Dropdown value for the home page name recording, listed after the posts.
+const GREETING = '__greeting';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -131,7 +133,25 @@ const posts = (await loadPosts()).map((p) => ({
       Saving only works on your computer. Run <code>npm run dev</code> and open <code>localhost:4321/record</code>.
     </p>
 
-    <section class="rec__section is-active rec__name" aria-labelledby="rec-name-title">
+    <div class="rec__pick">
+      <label>Post
+        <select id="rec-post">
+          {posts.map((p) => <option value={p.slug}>{p.title}</option>)}
+          <option value={GREETING}>Home page greeting (Hi, I'm Hye-Young)</option>
+        </select>
+      </label>
+      <div id="rec-langs" class="lang-switch" role="group" aria-label="Language to read">
+        <button type="button" data-rec-lang="en">English</button>
+        <button type="button" data-rec-lang="ko" lang="ko">한국어</button>
+      </div>
+    </div>
+
+    <div class="rec__bar">
+      <div class="rec__meter" aria-hidden="true"><span id="rec-level"></span></div>
+      <p class="rec__hint">Press <kbd>R</kbd> to start or stop recording. Click a paragraph to move to it.</p>
+    </div>
+
+    <section id="rec-greeting" class="rec__section is-active rec__name" aria-labelledby="rec-name-title" hidden>
       <div class="rec__row">
         <h2 id="rec-name-title" class="rec__heading">Name on the home page</h2>
       </div>
@@ -143,29 +163,14 @@ const posts = (await loadPosts()).map((p) => ({
       <p id="rec-name-status" class="rec__hint" role="status">Saving replaces the recording on the home page.</p>
     </section>
 
-    <div class="rec__pick">
-      <label>Post
-        <select id="rec-post">
-          {posts.map((p) => <option value={p.slug}>{p.title}</option>)}
-        </select>
-      </label>
-      <div class="lang-switch" role="group" aria-label="Language to read">
-        <button type="button" data-rec-lang="en">English</button>
-        <button type="button" data-rec-lang="ko" lang="ko">한국어</button>
-      </div>
-    </div>
-
-    <div class="rec__bar">
-      <div class="rec__meter" aria-hidden="true"><span id="rec-level"></span></div>
-      <p class="rec__hint">Press <kbd>R</kbd> to start or stop the highlighted paragraph. Click a paragraph to move to it.</p>
-    </div>
-
+    <div id="rec-post-ui">
     <ol id="rec-sections" class="rec__sections"></ol>
 
     <div class="rec__final">
       <button id="rec-build" type="button" class="rec__btn rec__btn--main">Join paragraphs and add to post</button>
       <p id="rec-status" role="status"></p>
       <audio id="rec-result" controls hidden></audio>
+    </div>
     </div>
   </div>
 
@@ -184,8 +189,9 @@ const posts = (await loadPosts()).map((p) => ({
   const postSelect = $<HTMLSelectElement>('rec-post');
   const langButtons = document.querySelectorAll<HTMLButtonElement>('[data-rec-lang]');
 
+  const GREETING = '__greeting';
   let slug = localStorage.getItem('rec-slug') ?? posts[0]?.slug;
-  if (!posts.some((p) => p.slug === slug)) slug = posts[0]?.slug;
+  if (slug !== GREETING && !posts.some((p) => p.slug === slug)) slug = posts[0]?.slug;
   let lang = localStorage.getItem('rec-lang') ?? 'en';
   let takes: Record<string, string> = {};
   let active = 0;
@@ -353,14 +359,21 @@ const posts = (await loadPosts()).map((p) => ({
   document.addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() !== 'r' || e.metaKey || e.ctrlKey || (e.target as HTMLElement).matches('input, select, textarea')) return;
     e.preventDefault();
-    toggle();
+    if (slug === GREETING) nameBtn.click();
+    else toggle();
   });
 
   const switchTo = async (s: string, l: string) => {
-    if (recorder?.state === 'recording') return;
+    if (recorder?.state === 'recording' || nameRec?.state === 'recording') return;
     slug = s;
     lang = l;
     localStorage.setItem('rec-slug', slug);
+    // The greeting is one card on its own: no languages, no paragraphs, nothing to join.
+    const greeting = slug === GREETING;
+    $('rec-greeting').hidden = !greeting;
+    $('rec-post-ui').hidden = greeting;
+    $('rec-langs').hidden = greeting;
+    if (greeting) return void (postSelect.value = GREETING);
     localStorage.setItem('rec-lang', lang);
     await loadTakes();
     // Only she moves the highlight: reopen on the section she last clicked, else the first.
@@ -401,7 +414,7 @@ const posts = (await loadPosts()).map((p) => ({
   .rec__btn--main { background: var(--color-fg); color: var(--color-bg); }
   .rec__final { border-top: 1px solid var(--color-border); padding-top: 1.25rem; }
   .rec__final audio { width: 100%; margin-top: 0.5rem; }
-  .rec__name { margin-bottom: 2rem; }
+  .rec__name { margin-top: 1rem; }
   .rec__section--first { margin-top: 2.25rem; }
   .rec__sections .rec__section { margin-bottom: 0.6rem; }
   .rec__text b, .rec__heading b { font-weight: 700; }

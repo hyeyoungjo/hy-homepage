@@ -49,14 +49,16 @@ async function listTakes(dir) {
   return takes;
 }
 
-/** Set (or add) the `audio:` line inside the markdown frontmatter. */
-async function setAudioField(mdPath, url) {
+/** Set (or add) `audio:` and `audioSeconds:` inside the markdown frontmatter. */
+async function setAudioField(mdPath, url, seconds) {
   const src = await fs.readFile(mdPath, 'utf8');
   const m = src.match(/^---\n([\s\S]*?)\n---/);
   if (!m) throw new Error(`no frontmatter in ${mdPath}`);
-  const fm = /^audio:.*$/m.test(m[1])
-    ? m[1].replace(/^audio:.*$/m, `audio: ${url}`)
-    : `${m[1]}\naudio: ${url}`;
+  let fm = m[1];
+  for (const [key, value] of [['audio', url], ['audioSeconds', seconds]]) {
+    const line = new RegExp(`^${key}:.*$`, 'm');
+    fm = line.test(fm) ? fm.replace(line, `${key}: ${value}`) : `${fm}\n${key}: ${value}`;
+  }
   await fs.writeFile(mdPath, src.replace(m[0], `---\n${fm}\n---`));
 }
 
@@ -96,8 +98,9 @@ async function build(slug, lang, keys, starts) {
 
   const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out]);
   const url = `/blog/${slug}/${lang}.m4a`;
-  await setAudioField(path.join(ROOT, 'src', 'content', 'blog', slug, `${lang}.md`), url);
-  return { url, seconds: Math.round(Number(stdout)) };
+  const seconds = Math.round(Number(stdout));
+  await setAudioField(path.join(ROOT, 'src', 'content', 'blog', slug, `${lang}.md`), url, seconds);
+  return { url, seconds };
 }
 
 export default function recorder() {
