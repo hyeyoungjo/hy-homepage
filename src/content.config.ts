@@ -94,19 +94,28 @@ const news = defineCollection({
 // "blog" collection — one folder per post, one file per language:
 //   src/content/blog/<slug>/en.md and ko.md
 // Entry ids are "<slug>/en" and "<slug>/ko"; the post page pairs them by folder.
-export const BLOG_TAGS = { movie: { en: 'Movie notes', ko: '영화 감상' } } as const;
+// "Reviews", not "notes": the site also lists films she worked on, and these are about other people's films.
+export const BLOG_TAGS = {
+  movie: { en: 'Film reviews', ko: '영화 감상' },
+  essay: { en: 'Essays', ko: '에세이' },
+} as const;
 
 const blog = defineCollection({
   loader: glob({ pattern: '**/{en,ko}.md', base: './src/content/blog' }),
   schema: ({ image }) => z.object({
     title: z.string(),
-    // A short line under the title, e.g. the director of a film.
+    // One sentence under the title in the blog grid: what the post is about.
+    summary: z.string().optional(),
+    // A short line under the title, e.g. the director of a film; `year` (of the film) goes before it.
     subtitle: z.string().optional(),
+    year: z.number().int().optional(),
     date: z.coerce.date(),
     tags: z.array(z.enum(Object.keys(BLOG_TAGS) as [keyof typeof BLOG_TAGS])).default([]),
     // Her own reading of this version, under public/ (e.g. /blog/<slug>/en.mp3).
     // Leave it out until the recording exists; no player is shown without it.
     audio: z.string().optional(),
+    // Length of the reading, written by /record when it joins the takes; shown on the Listen button.
+    audioSeconds: z.number().optional(),
     // Co-located image (e.g. ./poster.jpg): shown beside the title and as the thumbnail in the list.
     cover: image().optional(),
     // The work the post is about, shown as a button under the title (e.g. its IMDb page).

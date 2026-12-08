@@ -12,63 +12,117 @@ export async function getStaticPaths() {
 }
 
 const { post } = Astro.props as { post: Post };
-const TRAILER = { en: 'Trailer', ko: '예고편' };
-const LISTEN = { en: 'Listen to this post, read by the real Hye-Young, not AI.', ko: 'AI 말고 진짜 혜영이 읽어주는 녹음으로 듣기' };
+const T = {
+  en: { trailer: 'Trailer', listen: 'Listen', note: 'Read by the real Hye-Young, not AI.', voice: 'Listen to this post, read by the real Hye-Young, not AI.' },
+  ko: { trailer: '예고편', listen: '듣기', note: 'AI 말고 진짜 혜영이 읽었어요.', voice: 'AI 말고 진짜 혜영이 읽어주는 녹음으로 듣기' },
+};
 const versions = await Promise.all(
   (['en', 'ko'] as Lang[])
     .filter((l) => post[l])
     .map(async (lang) => ({ lang, entry: post[lang]!, Content: (await render(post[lang]!)).Content })),
 );
-const d = post.main.data;
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 ---
 
 <BaseLayout title={post.main.data.title} bilingual>
   <article class="post container">
-    <div class="prose">
-      <div class="post__top">
-        <a class="project__back" href="/blog">← Blog</a>
-        {versions.length > 1 && <LangSwitch />}
-      </div>
-      <p class="post__meta">
-        <time datetime={d.date.toISOString().slice(0, 10)}>{fmtNewsDate(d.date)}</time>
-        {d.tags.map((t) => (
-          <>
-            {' · '}
-            <span lang="en" data-lang-only="en">{BLOG_TAGS[t].en}</span>
-            <span lang="ko" data-lang-only="ko">{BLOG_TAGS[t].ko}</span>
-          </>
-        ))}
-      </p>
+    <div class="prose post__top">
+      <a class="project__back" href="/blog">← Blog</a>
+      {versions.length > 1 && <LangSwitch />}
     </div>
     {
-      versions.map(({ lang, entry, Content }) => (
-        <div class="post__version prose" lang={lang} data-lang-only={lang}>
-          <header class:list={['post__head', entry.data.cover && 'post__head--cover']}>
-            <div>
-              <h1>{entry.data.title}</h1>
-              {entry.data.subtitle && <p class="post__subtitle">{entry.data.subtitle}</p>}
-              {(entry.data.imdb || entry.data.trailer) && (
-                <p class="linkrow">
-                  {entry.data.imdb && <a class="linkrow__btn" href={entry.data.imdb} target="_blank" rel="noopener" lang="en">IMDb</a>}
-                  {entry.data.trailer && <a class="linkrow__btn" href={entry.data.trailer} target="_blank" rel="noopener">{TRAILER[lang]}</a>}
+      versions.map(({ lang, entry, Content }) => {
+        const d = entry.data;
+        return (
+          // With only one language there is nothing to switch: show it in either mode.
+          <div class="post__version prose" lang={lang} data-lang-only={versions.length > 1 ? lang : undefined}>
+            <header class:list={['post__head', d.cover && 'post__head--cover']}>
+              {d.cover && <Image class="post__cover" src={d.cover} alt={d.coverAlt!} widths={[160, 320]} sizes="160px" />}
+              <div>
+                <h1>{d.title}</h1>
+                {d.summary && <p class="post__summary">{d.summary}</p>}
+                {(d.year || d.subtitle || d.imdb || d.trailer) && (
+                  // Film facts on one line; IMDb and the trailer are plain links so Listen stays the one button.
+                  <p class="post__subtitle">
+                    {[d.year, d.subtitle].filter(Boolean).join(' · ')}
+                    {d.imdb && <>{' · '}<a href={d.imdb} target="_blank" rel="noopener" lang="en">IMDb</a></>}
+                    {d.trailer && <>{' · '}<a href={d.trailer} target="_blank" rel="noopener">{T[lang].trailer}</a></>}
+                  </p>
+                )}
+                <p class="post__meta">
+                  <span>
+                    <time datetime={d.date.toISOString().slice(0, 10)}>{fmtNewsDate(d.date)}</time>
+                    {d.tags.map((t) => ` · ${BLOG_TAGS[t][lang]}`)}
+                  </span>
                 </p>
-              )}
+                {d.audio && (
+                  <p class="post__listen">
+                    <button type="button" class="listen" data-listen={d.audio} data-voice={T[lang].voice} aria-describedby={`listen-note-${lang}`}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>
+                      {T[lang].listen}
+                      {d.audioSeconds && <span class="listen__time">{mmss(d.audioSeconds)}</span>}
+                    </button>
+                    <span class="post__listen-note" id={`listen-note-${lang}`}>{T[lang].note}</span>
+                  </p>
+                )}
+              </div>
+            </header>
+            <div class="project__body post__body">
+              <Content />
             </div>
-            {entry.data.cover && (
-              <Image class="post__cover" src={entry.data.cover} alt={entry.data.coverAlt!} widths={[160, 220]} sizes="160px" />
-            )}
-          </header>
-          {entry.data.audio && (
-            <figure class="post__audio">
-              <figcaption>{LISTEN[lang]}</figcaption>
-              <audio controls preload="metadata" src={entry.data.audio} aria-label={LISTEN[lang]} />
-            </figure>
-          )}
-          <div class="project__body post__body">
-            <Content />
           </div>
-        </div>
-      ))
+        );
+      })
     }
   </article>
+
+  <!-- One player pinned to the bottom, so the reading keeps playing while she scrolls through the text. -->
+  <div class="player" data-player hidden>
+    <div class="player__inner prose">
+      <p class="player__label" data-player-label></p>
+      <audio controls preload="none" data-player-audio></audio>
+      <button type="button" class="player__close" data-player-close aria-label="Close player">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+  </div>
 </BaseLayout>
+
+<script>
+  const bar = document.querySelector<HTMLElement>('[data-player]')!;
+  const audio = bar.querySelector<HTMLAudioElement>('[data-player-audio]')!;
+  const label = bar.querySelector<HTMLElement>('[data-player-label]')!;
+  const close = bar.querySelector<HTMLButtonElement>('[data-player-close]')!;
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-listen]');
+  const PLAY = '<path d="M7 4l13 8-13 8z"/>';
+  const PAUSE = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+
+  // Each Listen button shows pause while its own reading is playing.
+  const sync = () =>
+    buttons.forEach((b) => {
+      const playing = !audio.paused && audio.src.endsWith(b.dataset.listen!);
+      b.querySelector('svg')!.innerHTML = playing ? PAUSE : PLAY;
+      b.setAttribute('aria-pressed', String(playing));
+    });
+
+  buttons.forEach((b) =>
+    b.addEventListener('click', () => {
+      if (!audio.src.endsWith(b.dataset.listen!)) {
+        audio.src = b.dataset.listen!;
+        label.textContent = b.dataset.voice!;
+        // The bar speaks the language of the version it came from.
+        bar.lang = b.closest<HTMLElement>('[lang]')?.lang ?? '';
+        close.setAttribute('aria-label', bar.lang === 'ko' ? '플레이어 닫기' : 'Close player');
+      }
+      bar.hidden = false;
+      document.body.classList.add('has-player');
+      audio.paused ? audio.play() : audio.pause();
+    }),
+  );
+  close.addEventListener('click', () => {
+    audio.pause();
+    bar.hidden = true;
+    document.body.classList.remove('has-player');
+  });
+  ['play', 'pause', 'ended'].forEach((e) => audio.addEventListener(e, sync));
+</script>

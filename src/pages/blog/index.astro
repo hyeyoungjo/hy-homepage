@@ -3,45 +3,76 @@ import { Image } from 'astro:assets';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import LangSwitch from '../../components/LangSwitch.astro';
 import { BLOG_TAGS } from '../../content.config';
-import { loadPosts } from '../../lib/blog';
+import { loadPosts, type Lang } from '../../lib/blog';
 import { fmtNewsDate } from '../../lib/site';
 
 const posts = await loadPosts();
+// Topic filter appears once there is more than one topic to choose from.
+const tags = [...new Set(posts.flatMap((p) => p.main.data.tags))] as (keyof typeof BLOG_TAGS)[];
+const ALL = { en: 'All', ko: '전체' };
 ---
 
-<BaseLayout title="Blog" description="Notes on films and other things · Hye-Young Jo" bilingual>
-  <div class="container section prose">
+<BaseLayout title="Blog" description="Film reviews and other writing · Hye-Young Jo" bilingual>
+  <div class="container section blog">
     <div class="blog-head">
       <h1>Blog</h1>
       <LangSwitch />
     </div>
-    <ul class="blog-list">
+
+    {
+      tags.length > 1 && (
+        <div class="blog-filter" role="group" aria-label="Topic">
+          {(['en', 'ko'] as Lang[]).map((lang) => (
+            <span lang={lang} data-lang-only={lang}>
+              <button type="button" data-topic="" aria-pressed="true">{ALL[lang]}</button>
+              {tags.map((t) => (
+                <button type="button" data-topic={t} aria-pressed="false">{BLOG_TAGS[t][lang]}</button>
+              ))}
+            </span>
+          ))}
+        </div>
+      )
+    }
+
+    <ul class="blog-grid">
       {
         posts.map((p) => (
-          <li class="blog-list__item">
-            {p.main.data.cover && (
-              // Decorative here: the linked title next to it already names the post.
-              <Image class="blog-list__thumb" src={p.main.data.cover} alt="" widths={[72, 144]} sizes="72px" />
-            )}
-            <div>
-            <a href={`/blog/${p.slug}`}>
-              {p.en && <span class="blog-list__title" lang="en" data-lang-only="en">{p.en.data.title}</span>}
-              {p.ko && <span class="blog-list__title" lang="ko" data-lang-only="ko">{p.ko.data.title}</span>}
-            </a>
-            <p class="blog-list__meta">
-              <time datetime={p.main.data.date.toISOString().slice(0, 10)}>{fmtNewsDate(p.main.data.date)}</time>
-              {p.main.data.tags.map((t) => (
-                <>
-                  {' · '}
-                  <span lang="en" data-lang-only="en">{BLOG_TAGS[t].en}</span>
-                  <span lang="ko" data-lang-only="ko">{BLOG_TAGS[t].ko}</span>
-                </>
-              ))}
-            </p>
-            </div>
+          <li class="blog-grid__item" data-topics={p.main.data.tags.join(' ')}>
+            {(['en', 'ko'] as Lang[]).map((lang) => {
+                // A post written in one language shows in both modes, marked with its own language.
+                const own: Lang = p[lang] ? lang : p.en ? 'en' : 'ko';
+                const d = p[own]!.data;
+                return (
+                  <a class="blog-grid__link" href={`/blog/${p.slug}`} lang={own} data-lang-only={lang}>
+                    {d.cover && (
+                      // Decorative here: the title right under it names the post.
+                      <Image class="blog-grid__cover" src={d.cover} alt="" widths={[220, 440]} sizes="(max-width: 560px) 45vw, 220px" />
+                    )}
+                    <span class="blog-grid__title">{d.title}</span>
+                    {d.summary && <span class="blog-grid__summary">{d.summary}</span>}
+                    <span class="blog-grid__meta">
+                      <time datetime={d.date.toISOString().slice(0, 10)}>{fmtNewsDate(d.date)}</time>
+                      <span lang={lang}>{d.tags.map((t) => ` · ${BLOG_TAGS[t][lang]}`)}</span>
+                    </span>
+                  </a>
+                );
+              })}
           </li>
         ))
       }
     </ul>
   </div>
 </BaseLayout>
+
+<script>
+  const items = document.querySelectorAll<HTMLElement>('[data-topics]');
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-topic]');
+  buttons.forEach((b) =>
+    b.addEventListener('click', () => {
+      const topic = b.dataset.topic!;
+      // Both language rows carry the same buttons; keep them in step.
+      buttons.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.topic === topic)));
+      items.forEach((li) => (li.hidden = Boolean(topic) && !li.dataset.topics!.split(' ').includes(topic)));
+    }),
+  );
+</script>

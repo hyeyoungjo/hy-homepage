@@ -1,6 +1,8 @@
 ---
 title: 'Up in the Air (2009): 부조종사 없는 삶'
 subtitle: '감독: 제이슨 라이트먼 (Jason Reitman)'
+year: 2009
+summary: '사람을 해고하러 비행기를 타는 남자, 그리고 부조종사 없는 삶도 괜찮을 수 있는지에 대해.'
 date: 2026-12-08
 tags: [movie]
 cover: ./poster.jpg
@@ -8,6 +10,7 @@ imdb: https://www.imdb.com/title/tt1193138/
 trailer: https://www.youtube.com/watch?v=En0DYdjMVoY
 coverAlt: '공항 창 위에 George Clooney와 Up in the Air라고 적힌 표지판이 걸려 있고, 창밖 여객기 앞에 여행 가방을 든 세 사람이 실루엣으로 서 있는 영화 포스터.'
 audio: /blog/up-in-the-air/ko.m4a
+audioSeconds: 556
 ---
 
 <!-- read: 제목은 "Up in the Air, 이천구 년." 쉬고 "부조종사 없는 삶." 감독은 "감독, 제이슨 라이트먼." 괄호 속 영어 이름은 읽지 않기. -->
