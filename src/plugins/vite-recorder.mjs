@@ -24,8 +24,8 @@ const SLUG = /^[a-z0-9-]+$/;
 const LANG = /^(en|ko)$/;
 const EXT = /^(webm|mp4|ogg)$/;
 const KEY = /^[a-f0-9]{12}$/;
-const GAP = 0.5; // pause between paragraphs in the joined file
-const SECTION_GAP = 1.2; // pause before a new section
+const GAP = 0.6; // pause between paragraphs in the joined file
+const SECTION_GAP = 1.8; // pause before a new section (heading)
 
 const readBody = async (req) => {
   const chunks = [];
@@ -74,7 +74,11 @@ async function build(slug, lang, keys, starts) {
   args.push('-f', 'lavfi', '-t', String(GAP), '-i', 'anullsrc=r=48000:cl=mono');
   args.push('-f', 'lavfi', '-t', String(SECTION_GAP), '-i', 'anullsrc=r=48000:cl=mono');
   const filters = [];
-  for (let i = 0; i < n; i++) filters.push(`[${i}:a]aresample=48000,aformat=channel_layouts=mono[t${i}]`);
+  // Each take: mono 48k, then the dead air before and after her voice trimmed (keeping a breath of it),
+  // so the pauses between paragraphs are the fixed GAP / SECTION_GAP, not however long she waited.
+  const trim = (keep) => `silenceremove=start_periods=1:start_threshold=-45dB:start_silence=${keep}`;
+  for (let i = 0; i < n; i++)
+    filters.push(`[${i}:a]aresample=48000,aformat=channel_layouts=mono,${trim(0.1)},areverse,${trim(0.15)},areverse[t${i}]`);
   const long = [...Array(n).keys()].filter((i) => i > 0 && starts.has(i));
   const short = [...Array(n).keys()].filter((i) => i > 0 && !starts.has(i));
   if (short.length) filters.push(`[${n}:a]asplit=${short.length}${short.map((i) => `[g${i}]`).join('')}`);
@@ -86,7 +90,8 @@ async function build(slug, lang, keys, starts) {
   const outDir = path.join(ROOT, 'public', 'blog', slug);
   await fs.mkdir(outDir, { recursive: true });
   const out = path.join(outDir, `${lang}.m4a`);
-  args.push('-filter_complex', filters.join(';'), '-map', '[out]', '-ac', '1', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', out);
+  // loudnorm works at 192 kHz internally; bring it back to 48 kHz for the file.
+  args.push('-filter_complex', filters.join(';'), '-map', '[out]', '-ac', '1', '-ar', '48000', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', out);
   await run('ffmpeg', args, { maxBuffer: 1 << 24 });
 
   const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out]);
