@@ -518,6 +518,14 @@ html[data-lang='ko'] [data-lang-only='en'] { display: none; }
 .post__subtitle a:hover { color: var(--color-accent); }
 .post__meta { color: var(--color-muted); font-size: 0.9rem; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
 .post__body h2:first-child { margin-top: 2rem; }
+/* The paragraph being read aloud while the reading plays. */
+.post .is-reading {
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  box-shadow: 0 0 0 0.35em color-mix(in srgb, var(--color-accent) 12%, transparent);
+  border-radius: 2px;
+  transition: background-color 0.3s, box-shadow 0.3s;
+}
+@media (prefers-reduced-motion: reduce) { .post .is-reading { transition: none; } }
 @media (max-width: 560px) {
   /* Phones: poster above the title so the title and summary get the full width. */
   .post__head--cover { grid-template-columns: 1fr; gap: 1rem; margin-top: 1.25rem; }

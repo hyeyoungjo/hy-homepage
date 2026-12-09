@@ -6,6 +6,8 @@ import LangSwitch from '../../components/LangSwitch.astro';
 import { BLOG_TAGS } from '../../content.config';
 import { loadPosts, type Lang, type Post } from '../../lib/blog';
 import { fmtNewsDate } from '../../lib/site';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export async function getStaticPaths() {
   return (await loadPosts()).map((post) => ({ params: { slug: post.slug }, props: { post } }));
@@ -21,6 +23,11 @@ const versions = await Promise.all(
     .filter((l) => post[l])
     .map(async (lang) => ({ lang, entry: post[lang]!, Content: (await render(post[lang]!)).Content })),
 );
+// Unit timings written next to the reading by /record (see src/plugins/vite-recorder.mjs), if there are any.
+const marksOf = (audio: string) => {
+  const url = audio.replace(/\.\w+$/, '.json');
+  return fs.existsSync(path.join(process.cwd(), 'public', url)) ? url : undefined;
+};
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 ---
 
@@ -57,7 +64,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
                 </p>
                 {d.audio && (
                   <p class="post__listen">
-                    <button type="button" class="listen" data-listen={d.audio} data-voice={T[lang].voice}>
+                    <button type="button" class="listen" data-listen={d.audio} data-voice={T[lang].voice} data-marks={marksOf(d.audio)}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>
                       {T[lang].listen}
                       {d.audioSeconds && <span class="listen__time">{mmss(d.audioSeconds)}</span>}
@@ -124,4 +131,68 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
     document.body.classList.remove('has-player');
   });
   ['play', 'pause', 'ended'].forEach((e) => audio.addEventListener(e, sync));
+
+  // Mark the paragraph being read. Each unit of the reading carries its text; it is found in the page by
+  // letters and digits only (the page has curly quotes and dashes the markdown source does not), walking
+  // forward so a unit cut from the middle of a paragraph marks that paragraph.
+  type Mark = { start: number; end: number; heading: string; paras: string[] };
+  const norm = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const cache = new Map<string, Promise<{ start: number; end: number; els: HTMLElement[] }[]>>();
+  let units: { start: number; end: number; els: HTMLElement[] }[] = [];
+  let lit: HTMLElement[] = [];
+
+  async function locate(url: string, root: HTMLElement) {
+    const marks: Mark[] = await (await fetch(url)).json();
+    const blocks = [...root.querySelectorAll<HTMLElement>('.post__head h1, .post__subtitle, .post__body :is(h2, h3, h4, p)')]
+      .map((el) => ({ el, text: norm(el.textContent ?? '') }))
+      .filter((b) => b.text);
+    let bi = 0;
+    let at = 0;
+    const find = (text: string) => {
+      const t = norm(text);
+      if (!t) return;
+      for (let i = bi; i < blocks.length; i++) {
+        const k = blocks[i].text.indexOf(t, i === bi ? at : 0);
+        if (k >= 0) {
+          bi = i;
+          at = k + t.length;
+          return blocks[i].el;
+        }
+      }
+    };
+    return marks.map((m) => ({
+      start: m.start,
+      end: m.end,
+      els: [...new Set([m.heading, ...m.paras].map(find).filter((el): el is HTMLElement => !!el))],
+    }));
+  }
+
+  const light = (els: HTMLElement[]) => {
+    if (els.length === lit.length && els.every((el, i) => el === lit[i])) return;
+    lit.forEach((el) => el.classList.remove('is-reading'));
+    els.forEach((el) => el.classList.add('is-reading'));
+    lit = els;
+  };
+  // In the pause between two units the one just read stays marked.
+  const follow = () => light(units.findLast((u) => u.start <= audio.currentTime + 0.05)?.els ?? []);
+
+  buttons.forEach((b) =>
+    b.addEventListener('click', async () => {
+      const url = b.dataset.marks;
+      const root = b.closest<HTMLElement>('.post__version');
+      units = [];
+      light([]);
+      if (!url || !root) return;
+      if (!cache.has(url)) cache.set(url, locate(url, root).catch(() => []));
+      const found = await cache.get(url)!;
+      if (audio.src.endsWith(b.dataset.listen!)) {
+        units = found;
+        follow();
+      }
+    }),
+  );
+  audio.addEventListener('timeupdate', follow);
+  audio.addEventListener('seeked', follow);
+  audio.addEventListener('ended', () => light([]));
+  close.addEventListener('click', () => light([]));
 </script>

@@ -7,13 +7,16 @@
 //        (key = hash of the unit's text, so a take stays with its words when units are re-split)
 //   POST /__record/build?slug=&lang=&keys=&starts= -> joins the takes for `keys` in order (a longer
 //        pause before each position listed in `starts`, which open sections) into
-//        public/blog/<slug>/<lang>.m4a and sets `audio:` in src/content/blog/<slug>/<lang>.md
+//        public/blog/<slug>/<lang>.m4a and sets `audio:` in src/content/blog/<slug>/<lang>.md.
+//        Body: the units' text as JSON; written with each unit's start/end to public/blog/<slug>/<lang>.json
+//        so the post marks the paragraph being read.
 //   POST /__record/name?ext=                   body = audio blob -> replaces public/hi-im-hyeyoung.mp3
 //        (the name pronunciation on the home page), silence trimmed and loudness-normalised
 //
 // Takes are kept in .recordings/ (git-ignored) so a session can resume later.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -62,7 +65,7 @@ async function setAudioField(mdPath, url, seconds) {
   await fs.writeFile(mdPath, src.replace(m[0], `---\n${fm}\n---`));
 }
 
-async function build(slug, lang, keys, starts) {
+async function build(slug, lang, keys, starts, units) {
   const dir = path.join(TAKES, slug, lang);
   const found = await listTakes(dir);
   const takes = keys.map((k) => found[k]);
@@ -70,37 +73,61 @@ async function build(slug, lang, keys, starts) {
   const missing = [...Array(n).keys()].filter((i) => !takes[i]);
   if (missing.length) throw new Error(`${missing.length} paragraph(s) not recorded yet (unit ${missing.map((i) => i + 1).join(', ')})`);
 
-  // Inputs: every take, then one short and one long silence, each split as often as needed.
-  const args = ['-y'];
-  for (let i = 0; i < n; i++) args.push('-i', path.join(dir, takes[i]));
-  args.push('-f', 'lavfi', '-t', String(GAP), '-i', 'anullsrc=r=48000:cl=mono');
-  args.push('-f', 'lavfi', '-t', String(SECTION_GAP), '-i', 'anullsrc=r=48000:cl=mono');
-  const filters = [];
   // Each take: mono 48k, then the dead air before and after her voice trimmed (keeping a breath of it),
   // so the pauses between paragraphs are the fixed GAP / SECTION_GAP, not however long she waited.
-  const trim = (keep) => `silenceremove=start_periods=1:start_threshold=-45dB:start_silence=${keep}`;
-  for (let i = 0; i < n; i++)
-    filters.push(`[${i}:a]aresample=48000,aformat=channel_layouts=mono,${trim(0.1)},areverse,${trim(0.15)},areverse[t${i}]`);
-  const long = [...Array(n).keys()].filter((i) => i > 0 && starts.has(i));
-  const short = [...Array(n).keys()].filter((i) => i > 0 && !starts.has(i));
-  if (short.length) filters.push(`[${n}:a]asplit=${short.length}${short.map((i) => `[g${i}]`).join('')}`);
-  if (long.length) filters.push(`[${n + 1}:a]asplit=${long.length}${long.map((i) => `[g${i}]`).join('')}`);
-  const seq = [];
-  for (let i = 0; i < n; i++) seq.push(...(i > 0 ? [`[g${i}]`] : []), `[t${i}]`);
-  filters.push(`${seq.join('')}concat=n=${seq.length}:v=0:a=1,loudnorm=I=-18:TP=-1.5:LRA=11[out]`);
+  // Trimmed to WAV first so each unit's length is known and the post can follow along as it plays.
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'blog-build-'));
+  try {
+    const trim = (keep) => `silenceremove=start_periods=1:start_threshold=-45dB:start_silence=${keep}`;
+    const af = `aresample=48000,aformat=channel_layouts=mono,${trim(0.1)},areverse,${trim(0.15)},areverse`;
+    const wavs = takes.map((_, i) => path.join(tmp, `${i}.wav`));
+    await Promise.all(takes.map((t, i) => run('ffmpeg', ['-y', '-i', path.join(dir, t), '-af', af, '-c:a', 'pcm_s16le', wavs[i]])));
+    const lengths = await Promise.all(wavs.map(duration));
 
-  const outDir = path.join(ROOT, 'public', 'blog', slug);
-  await fs.mkdir(outDir, { recursive: true });
-  const out = path.join(outDir, `${lang}.m4a`);
-  // loudnorm works at 192 kHz internally; bring it back to 48 kHz for the file.
-  args.push('-filter_complex', filters.join(';'), '-map', '[out]', '-ac', '1', '-ar', '48000', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', out);
-  await run('ffmpeg', args, { maxBuffer: 1 << 24 });
+    // Inputs: every trimmed take, then one short and one long silence, each split as often as needed.
+    const args = ['-y'];
+    for (const w of wavs) args.push('-i', w);
+    args.push('-f', 'lavfi', '-t', String(GAP), '-i', 'anullsrc=r=48000:cl=mono');
+    args.push('-f', 'lavfi', '-t', String(SECTION_GAP), '-i', 'anullsrc=r=48000:cl=mono');
+    const filters = [];
+    const long = [...Array(n).keys()].filter((i) => i > 0 && starts.has(i));
+    const short = [...Array(n).keys()].filter((i) => i > 0 && !starts.has(i));
+    if (short.length) filters.push(`[${n}:a]asplit=${short.length}${short.map((i) => `[g${i}]`).join('')}`);
+    if (long.length) filters.push(`[${n + 1}:a]asplit=${long.length}${long.map((i) => `[g${i}]`).join('')}`);
+    const seq = [];
+    for (let i = 0; i < n; i++) seq.push(...(i > 0 ? [`[g${i}]`] : []), `[${i}:a]`);
+    filters.push(`${seq.join('')}concat=n=${seq.length}:v=0:a=1,loudnorm=I=-18:TP=-1.5:LRA=11[out]`);
 
-  const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out]);
-  const url = `/blog/${slug}/${lang}.m4a`;
-  const seconds = Math.round(Number(stdout));
-  await setAudioField(path.join(ROOT, 'src', 'content', 'blog', slug, `${lang}.md`), url, seconds);
-  return { url, seconds };
+    const outDir = path.join(ROOT, 'public', 'blog', slug);
+    await fs.mkdir(outDir, { recursive: true });
+    const out = path.join(outDir, `${lang}.m4a`);
+    // loudnorm works at 192 kHz internally; bring it back to 48 kHz for the file.
+    args.push('-filter_complex', filters.join(';'), '-map', '[out]', '-ac', '1', '-ar', '48000', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', out);
+    await run('ffmpeg', args, { maxBuffer: 1 << 24 });
+
+    // Where each unit sits in the joined file, with its text, so the post can mark the paragraph being read.
+    let t = 0;
+    const marks = lengths.map((len, i) => {
+      if (i > 0) t += starts.has(i) ? SECTION_GAP : GAP;
+      const start = t;
+      t += len;
+      const r = (x) => Math.round(x * 100) / 100;
+      return { start: r(start), end: r(t), heading: units?.[i]?.heading ?? '', paras: units?.[i]?.paras ?? [] };
+    });
+    await fs.writeFile(path.join(outDir, `${lang}.json`), JSON.stringify(marks) + '\n');
+
+    const url = `/blog/${slug}/${lang}.m4a`;
+    const seconds = Math.round(await duration(out));
+    await setAudioField(path.join(ROOT, 'src', 'content', 'blog', slug, `${lang}.md`), url, seconds);
+    return { url, seconds, drift: Math.round((seconds - t) * 100) / 100 };
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true });
+  }
+}
+
+async function duration(file) {
+  const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]);
+  return Number(stdout);
 }
 
 export default function recorder() {
@@ -150,7 +177,11 @@ export default function recorder() {
             const keys = (q.keys ?? '').split(',');
             if (!keys.length || !keys.every((k) => KEY.test(k))) return send(res, 400, { error: 'bad keys' });
             const starts = new Set((q.starts ?? '').split(',').filter(Boolean).map(Number));
-            return send(res, 200, await build(q.slug, q.lang, keys, starts));
+            // Body (optional): the units' text, [{ heading, paras: [text] }], in the same order as `keys`.
+            const raw = (await readBody(req)).toString();
+            const units = raw ? JSON.parse(raw) : undefined;
+            if (units && units.length !== keys.length) return send(res, 400, { error: 'units and keys differ in length' });
+            return send(res, 200, await build(q.slug, q.lang, keys, starts, units));
           }
           send(res, 404, { error: 'not found' });
         } catch (e) {
