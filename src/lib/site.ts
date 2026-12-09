@@ -23,6 +23,13 @@ export const SITE = {
 };
 
 // Display labels for the project `type` field (used by gallery filters + cards).
+// Blog hearts live in Supabase (project "personal", table blog_hearts, function blog_heart).
+// The publishable key is meant to be public; the table only changes through that function.
+export const HEARTS = {
+  url: 'https://rojnzjoznpkcqfgweohk.supabase.co/rest/v1',
+  key: 'sb_publishable_xhLGR-vUiEERd5hWaparrA_n1HSyJYn',
+};
+
 export const TYPE_LABELS: Record<string, string> = {
   research: 'Research',
   xr: 'VR/AR',

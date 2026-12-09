@@ -518,6 +518,19 @@ html[data-lang='ko'] [data-lang-only='en'] { display: none; }
 .post__subtitle a:hover { color: var(--color-accent); }
 .post__meta { color: var(--color-muted); font-size: 0.9rem; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
 .post__body h2:first-child { margin-top: 2rem; }
+/* Heart at the end of a post. */
+.post__end { margin: 2.5rem 0 0; }
+.heart {
+  font: inherit; font-size: 0.95rem; display: inline-flex; align-items: center; gap: 0.4rem;
+  border: 1px solid var(--color-border); border-radius: 999px; background: none; color: var(--color-muted);
+  padding: 0.45rem 0.9rem; cursor: pointer; min-height: 2.5rem;
+}
+.heart:hover { color: var(--color-fg); border-color: var(--color-muted); }
+.heart:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.heart svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.heart[aria-pressed='true'] { color: #d6336c; border-color: currentColor; }
+.heart[aria-pressed='true'] svg { fill: currentColor; }
+.heart__count:empty { display: none; }
 /* Anchored headings clear the site header and a pinned player. */
 .post__body h2 { scroll-margin-top: calc(var(--header-h) + 4.5rem); }
 /* Contents in the left margin, wide screens only. */

@@ -5,7 +5,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import LangSwitch from '../../components/LangSwitch.astro';
 import { BLOG_TAGS } from '../../content.config';
 import { loadPosts, type Lang, type Post } from '../../lib/blog';
-import { fmtNewsDate } from '../../lib/site';
+import { fmtNewsDate, HEARTS } from '../../lib/site';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -15,8 +15,8 @@ export async function getStaticPaths() {
 
 const { post } = Astro.props as { post: Post };
 const T = {
-  en: { trailer: 'Trailer', listen: 'Listen', voice: 'Listen to this post', close: 'Close player', toc: 'Contents' },
-  ko: { trailer: '예고편', listen: '듣기', voice: '이 글 듣기', close: '플레이어 닫기', toc: '목차' },
+  en: { trailer: 'Trailer', listen: 'Listen', voice: 'Listen to this post', close: 'Close player', toc: 'Contents', heart: 'Like this post' },
+  ko: { trailer: '예고편', listen: '듣기', voice: '이 글 듣기', close: '플레이어 닫기', toc: '목차', heart: '이 글이 좋아요' },
 };
 const versions = await Promise.all(
   (['en', 'ko'] as Lang[])
@@ -97,6 +97,13 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
             <div class="project__body post__body">
               <Content />
             </div>
+            <p class="post__end">
+              <button type="button" class="heart" data-heart={post.slug} aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.9 3.6 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.4 0 5.6 3.4 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" /></svg>
+                <span class="sr-only">{T[lang].heart}</span>
+                <span class="heart__count" data-heart-count></span>
+              </button>
+            </p>
           </div>
         );
       })
@@ -104,6 +111,10 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
   </article>
 
 </BaseLayout>
+
+<script is:inline define:vars={{ HEARTS }}>
+  window.__HEARTS = HEARTS;
+</script>
 
 <script>
   // Each version has its own Listen row. Clicking it swaps the button for the audio controls in place;
@@ -232,4 +243,46 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
     audio?.addEventListener('pause', update);
     update();
   });
+
+  // Hearts: no login, one per browser (remembered in localStorage). Both language versions share the count.
+  const H = (window as any).__HEARTS as { url: string; key: string };
+  const hearts = [...document.querySelectorAll<HTMLButtonElement>('[data-heart]')];
+  if (hearts.length) {
+    const slug = hearts[0].dataset.heart!;
+    const mine = `heart:${slug}`;
+    const headers = { apikey: H.key, 'content-type': 'application/json' };
+    let count = 0;
+    const show = () =>
+      hearts.forEach((b) => {
+        b.setAttribute('aria-pressed', String(localStorage.getItem(mine) === '1'));
+        b.querySelector('[data-heart-count]')!.textContent = count > 0 ? String(count) : '';
+      });
+    show();
+    fetch(`${H.url}/blog_hearts?slug=eq.${slug}&select=count`, { headers })
+      .then((r) => r.json())
+      .then((rows) => {
+        count = rows[0]?.count ?? 0;
+        show();
+      })
+      .catch(() => {});
+    hearts.forEach((b) =>
+      b.addEventListener('click', async () => {
+        const on = localStorage.getItem(mine) !== '1';
+        const before = count;
+        // Show it at once; settle on the server's number, or undo if the server is unreachable.
+        on ? localStorage.setItem(mine, '1') : localStorage.removeItem(mine);
+        count = Math.max(0, count + (on ? 1 : -1));
+        show();
+        try {
+          const r = await fetch(`${H.url}/rpc/blog_heart`, { method: 'POST', headers, body: JSON.stringify({ p_slug: slug, p_delta: on ? 1 : -1 }) });
+          if (!r.ok) throw new Error(String(r.status));
+          count = await r.json();
+        } catch {
+          on ? localStorage.removeItem(mine) : localStorage.setItem(mine, '1');
+          count = before;
+        }
+        show();
+      }),
+    );
+  }
 </script>
