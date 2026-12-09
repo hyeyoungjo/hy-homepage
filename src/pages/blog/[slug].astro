@@ -15,8 +15,8 @@ export async function getStaticPaths() {
 
 const { post } = Astro.props as { post: Post };
 const T = {
-  en: { trailer: 'Trailer', listen: 'Listen', voice: 'Listen to this post' },
-  ko: { trailer: '예고편', listen: '듣기', voice: '이 글 듣기' },
+  en: { trailer: 'Trailer', listen: 'Listen', voice: 'Listen to this post', close: 'Close player' },
+  ko: { trailer: '예고편', listen: '듣기', voice: '이 글 듣기', close: '플레이어 닫기' },
 };
 const versions = await Promise.all(
   (['en', 'ko'] as Lang[])
@@ -63,13 +63,20 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
                   </span>
                 </p>
                 {d.audio && (
-                  <p class="post__listen">
-                    <button type="button" class="listen" data-listen={d.audio} data-voice={T[lang].voice} data-marks={marksOf(d.audio)}>
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>
-                      {T[lang].listen}
-                      {d.audioSeconds && <span class="listen__time">{mmss(d.audioSeconds)}</span>}
-                    </button>
-                  </p>
+                  // Listen turns into the player right here; once it scrolls away it pins under the site header.
+                  <div class="post__listen" data-listen-slot>
+                    <div class="listen-bar" data-listen-bar>
+                      <button type="button" class="listen" data-listen>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>
+                        {T[lang].listen}
+                        {d.audioSeconds && <span class="listen__time">{mmss(d.audioSeconds)}</span>}
+                      </button>
+                      <audio controls preload="none" src={d.audio} aria-label={T[lang].voice} data-marks={marksOf(d.audio)} hidden />
+                      <button type="button" class="listen-bar__close" data-listen-close aria-label={T[lang].close} hidden>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
             </header>
@@ -82,66 +89,19 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
     }
   </article>
 
-  <!-- One player pinned to the bottom, so the reading keeps playing while she scrolls through the text. -->
-  <div class="player" data-player hidden>
-    <div class="player__inner prose">
-      <p class="player__label" data-player-label></p>
-      <audio controls preload="none" data-player-audio></audio>
-      <button type="button" class="player__close" data-player-close aria-label="Close player">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-      </button>
-    </div>
-  </div>
 </BaseLayout>
 
 <script>
-  const bar = document.querySelector<HTMLElement>('[data-player]')!;
-  const audio = bar.querySelector<HTMLAudioElement>('[data-player-audio]')!;
-  const label = bar.querySelector<HTMLElement>('[data-player-label]')!;
-  const close = bar.querySelector<HTMLButtonElement>('[data-player-close]')!;
-  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-listen]');
-  const PLAY = '<path d="M7 4l13 8-13 8z"/>';
-  const PAUSE = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
-
-  // Each Listen button shows pause while its own reading is playing.
-  const sync = () =>
-    buttons.forEach((b) => {
-      const playing = !audio.paused && audio.src.endsWith(b.dataset.listen!);
-      b.querySelector('svg')!.innerHTML = playing ? PAUSE : PLAY;
-      b.setAttribute('aria-pressed', String(playing));
-    });
-
-  buttons.forEach((b) =>
-    b.addEventListener('click', () => {
-      if (!audio.src.endsWith(b.dataset.listen!)) {
-        audio.src = b.dataset.listen!;
-        label.textContent = b.dataset.voice!;
-        // The bar speaks the language of the version it came from.
-        bar.lang = b.closest<HTMLElement>('[lang]')?.lang ?? '';
-        close.setAttribute('aria-label', bar.lang === 'ko' ? '플레이어 닫기' : 'Close player');
-      }
-      bar.hidden = false;
-      document.body.classList.add('has-player');
-      audio.paused ? audio.play() : audio.pause();
-    }),
-  );
-  close.addEventListener('click', () => {
-    audio.pause();
-    bar.hidden = true;
-    document.body.classList.remove('has-player');
-  });
-  ['play', 'pause', 'ended'].forEach((e) => audio.addEventListener(e, sync));
+  // Each version has its own Listen row. Clicking it swaps the button for the audio controls in place;
+  // while that row is scrolled off the top, it pins under the site header so pause stays in reach.
+  type Unit = { start: number; end: number; els: HTMLElement[] };
+  type Mark = { start: number; end: number; heading: string; paras: string[] };
 
   // Mark the paragraph being read. Each unit of the reading carries its text; it is found in the page by
   // letters and digits only (the page has curly quotes and dashes the markdown source does not), walking
   // forward so a unit cut from the middle of a paragraph marks that paragraph.
-  type Mark = { start: number; end: number; heading: string; paras: string[] };
   const norm = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  const cache = new Map<string, Promise<{ start: number; end: number; els: HTMLElement[] }[]>>();
-  let units: { start: number; end: number; els: HTMLElement[] }[] = [];
-  let lit: HTMLElement[] = [];
-
-  async function locate(url: string, root: HTMLElement) {
+  async function locate(url: string, root: HTMLElement): Promise<Unit[]> {
     const marks: Mark[] = await (await fetch(url)).json();
     const blocks = [...root.querySelectorAll<HTMLElement>('.post__head h1, .post__subtitle, .post__body :is(h2, h3, h4, p)')]
       .map((el) => ({ el, text: norm(el.textContent ?? '') }))
@@ -167,32 +127,66 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
     }));
   }
 
-  const light = (els: HTMLElement[]) => {
-    if (els.length === lit.length && els.every((el, i) => el === lit[i])) return;
-    lit.forEach((el) => el.classList.remove('is-reading'));
-    els.forEach((el) => el.classList.add('is-reading'));
-    lit = els;
-  };
-  // In the pause between two units the one just read stays marked.
-  const follow = () => light(units.findLast((u) => u.start <= audio.currentTime + 0.05)?.els ?? []);
+  const headerH = () => document.querySelector<HTMLElement>('.site-header')?.offsetHeight ?? 56;
 
-  buttons.forEach((b) =>
-    b.addEventListener('click', async () => {
-      const url = b.dataset.marks;
-      const root = b.closest<HTMLElement>('.post__version');
-      units = [];
-      light([]);
-      if (!url || !root) return;
-      if (!cache.has(url)) cache.set(url, locate(url, root).catch(() => []));
-      const found = await cache.get(url)!;
-      if (audio.src.endsWith(b.dataset.listen!)) {
-        units = found;
+  document.querySelectorAll<HTMLElement>('[data-listen-slot]').forEach((slot) => {
+    const root = slot.closest<HTMLElement>('.post__version')!;
+    const bar = slot.querySelector<HTMLElement>('[data-listen-bar]')!;
+    const start = slot.querySelector<HTMLButtonElement>('[data-listen]')!;
+    const audio = slot.querySelector<HTMLAudioElement>('audio')!;
+    const close = slot.querySelector<HTMLButtonElement>('[data-listen-close]')!;
+    let units: Unit[] = [];
+    let lit: HTMLElement[] = [];
+    let active = false;
+
+    const light = (els: HTMLElement[]) => {
+      if (els.length === lit.length && els.every((el, i) => el === lit[i])) return;
+      lit.forEach((el) => el.classList.remove('is-reading'));
+      els.forEach((el) => el.classList.add('is-reading'));
+      lit = els;
+    };
+    // In the pause between two units the one just read stays marked.
+    const follow = () => active && light(units.findLast((u) => u.start <= audio.currentTime + 0.05)?.els ?? []);
+
+    // Pin while playing-mode is on and the row's own spot is above the header.
+    let above = false;
+    const pin = () => bar.classList.toggle('is-pinned', active && above);
+    new IntersectionObserver(
+      ([e]) => {
+        above = !e.isIntersecting && e.boundingClientRect.top < headerH();
+        pin();
+      },
+      { rootMargin: `-${headerH()}px 0px 0px 0px` },
+    ).observe(slot);
+
+    const open = (on: boolean) => {
+      active = on;
+      start.hidden = on;
+      audio.hidden = !on;
+      close.hidden = !on;
+      // Hold the row's height so the text does not jump when the bar pins.
+      slot.style.minHeight = on ? `${bar.offsetHeight}px` : '';
+      bar.classList.toggle('is-open', on);
+      pin();
+    };
+
+    start.addEventListener('click', async () => {
+      open(true);
+      audio.play();
+      audio.focus();
+      const url = audio.dataset.marks;
+      if (url && !units.length) {
+        units = await locate(url, root).catch(() => []);
         follow();
       }
-    }),
-  );
-  audio.addEventListener('timeupdate', follow);
-  audio.addEventListener('seeked', follow);
-  audio.addEventListener('ended', () => light([]));
-  close.addEventListener('click', () => light([]));
+    });
+    close.addEventListener('click', () => {
+      audio.pause();
+      light([]);
+      open(false);
+      start.focus();
+    });
+    audio.addEventListener('timeupdate', follow);
+    audio.addEventListener('seeked', follow);
+  });
 </script>

@@ -548,7 +548,7 @@ html[data-lang='ko'] [data-lang-only='en'] { display: none; }
 }
 
 /* Listen: the post's main action, filled; IMDb and Trailer stay outlined beside it. */
-.post__listen { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.85rem; margin: 1.1rem 0 0; }
+.post__listen { margin: 1.1rem 0 0; }
 .listen {
   font: inherit; font-size: 0.95rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.45rem;
   border: 0; border-radius: 999px; background: var(--color-accent); color: #fff;
@@ -558,19 +558,20 @@ html[data-lang='ko'] [data-lang-only='en'] { display: none; }
 .listen:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 .listen svg { width: 0.95rem; height: 0.95rem; fill: currentColor; }
 .listen__time { font-weight: 400; }
-.player {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  background: var(--header-bg); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  border-top: 1px solid var(--color-border);
+.listen-bar { display: flex; align-items: center; gap: 0.5rem; }
+.listen-bar [hidden] { display: none; }
+.listen-bar audio { flex: 1; min-width: 0; height: 2.5rem; }
+.listen-bar__close { flex: none; border: 0; background: none; color: var(--color-muted); cursor: pointer; width: 2rem; height: 2rem; display: inline-flex; align-items: center; justify-content: center; }
+.listen-bar__close:hover { color: var(--color-fg); }
+.listen-bar__close svg { width: 1rem; height: 1rem; stroke: currentColor; stroke-width: 2; fill: none; }
+.listen-bar.is-open { width: 100%; }
+/* Pinned under the site header, lined up with the text column. */
+.listen-bar.is-pinned {
+  position: fixed; top: var(--header-h); left: 0; right: 0; z-index: 9;
+  padding: 0.4rem max(1.25rem, calc((100vw - var(--content-width)) / 2));
+  background: var(--header-bg); backdrop-filter: saturate(180%) blur(8px); -webkit-backdrop-filter: saturate(180%) blur(8px);
+  border-bottom: 1px solid var(--color-border);
 }
-.player[hidden] { display: none; }
-.player__inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'label close' 'audio audio'; align-items: center; gap: 0.25rem 0.75rem; padding: 0.6rem 1.25rem 0.75rem; }
-.player__label { grid-area: label; margin: 0; font-size: 0.85rem; color: var(--color-muted); }
-.player audio { grid-area: audio; width: 100%; height: 2.5rem; }
-.player__close { grid-area: close; border: 0; background: none; color: var(--color-muted); cursor: pointer; width: 2rem; height: 2rem; display: inline-flex; align-items: center; justify-content: center; }
-.player__close:hover { color: var(--color-fg); }
-.player__close svg { width: 1rem; height: 1rem; stroke: currentColor; stroke-width: 2; fill: none; }
-body.has-player { padding-bottom: 7rem; }
 
 /* Read by screen readers, not shown. */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
