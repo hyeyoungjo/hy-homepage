@@ -15,13 +15,16 @@ export async function getStaticPaths() {
 
 const { post } = Astro.props as { post: Post };
 const T = {
-  en: { trailer: 'Trailer', listen: 'Listen', voice: 'Listen to this post', close: 'Close player' },
-  ko: { trailer: '예고편', listen: '듣기', voice: '이 글 듣기', close: '플레이어 닫기' },
+  en: { trailer: 'Trailer', listen: 'Listen', voice: 'Listen to this post', close: 'Close player', toc: 'Contents' },
+  ko: { trailer: '예고편', listen: '듣기', voice: '이 글 듣기', close: '플레이어 닫기', toc: '목차' },
 };
 const versions = await Promise.all(
   (['en', 'ko'] as Lang[])
     .filter((l) => post[l])
-    .map(async (lang) => ({ lang, entry: post[lang]!, Content: (await render(post[lang]!)).Content })),
+    .map(async (lang) => {
+      const { Content, headings } = await render(post[lang]!);
+      return { lang, entry: post[lang]!, Content, toc: headings.filter((h) => h.depth === 2) };
+    }),
 );
 // Unit timings written next to the reading by /record (see src/plugins/vite-recorder.mjs), if there are any.
 const marksOf = (audio: string) => {
@@ -38,11 +41,22 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
       {versions.length > 1 && <LangSwitch />}
     </div>
     {
-      versions.map(({ lang, entry, Content }) => {
+      versions.map(({ lang, entry, Content, toc }) => {
         const d = entry.data;
         return (
           // With only one language there is nothing to switch: show it in either mode.
           <div class="post__version prose" lang={lang} data-lang-only={versions.length > 1 ? lang : undefined}>
+            {toc.length > 1 && (
+              // Left margin on wide screens only; follows the scroll, or the reading while it plays.
+              <aside class="post__toc">
+                <nav aria-label={T[lang].toc} data-toc>
+                  <p class="post__toc-title">{T[lang].toc}</p>
+                  <ol>
+                    {toc.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}
+                  </ol>
+                </nav>
+              </aside>
+            )}
             <header class:list={['post__head', d.cover && 'post__head--cover']}>
               {d.cover && <Image class="post__cover" src={d.cover} alt={d.coverAlt!} widths={[160, 320]} sizes="160px" />}
               <div>
@@ -188,5 +202,34 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
     });
     audio.addEventListener('timeupdate', follow);
     audio.addEventListener('seeked', follow);
+  });
+
+  // Contents: the current section is the one being read while a reading plays, else the last heading
+  // scrolled past.
+  document.querySelectorAll<HTMLElement>('[data-toc]').forEach((nav) => {
+    const root = nav.closest<HTMLElement>('.post__version')!;
+    const links = [...nav.querySelectorAll<HTMLAnchorElement>('a')];
+    const heads = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))));
+    const audio = root.querySelector('audio');
+    let current = -1;
+    const update = () => {
+      if (!root.offsetParent) return; // the other language is hidden
+      const reading = audio && !audio.paused ? root.querySelector('.is-reading') : null;
+      let i = -1;
+      heads.forEach((h, k) => {
+        if (!h) return;
+        const before = reading
+          ? h === reading || !!(h.compareDocumentPosition(reading) & Node.DOCUMENT_POSITION_FOLLOWING)
+          : h.getBoundingClientRect().top < headerH() + 120;
+        if (before) i = k;
+      });
+      if (i === current) return;
+      current = i;
+      links.forEach((a, k) => (k === i ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current')));
+    };
+    addEventListener('scroll', update, { passive: true });
+    audio?.addEventListener('timeupdate', update);
+    audio?.addEventListener('pause', update);
+    update();
   });
 </script>

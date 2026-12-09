@@ -518,6 +518,21 @@ html[data-lang='ko'] [data-lang-only='en'] { display: none; }
 .post__subtitle a:hover { color: var(--color-accent); }
 .post__meta { color: var(--color-muted); font-size: 0.9rem; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
 .post__body h2:first-child { margin-top: 2rem; }
+/* Anchored headings clear the site header and a pinned player. */
+.post__body h2 { scroll-margin-top: calc(var(--header-h) + 4.5rem); }
+/* Contents in the left margin, wide screens only. */
+.post__version { position: relative; }
+.post__toc { display: none; }
+@media (min-width: 1240px) {
+  .post__toc { display: block; position: absolute; top: 0; bottom: 0; right: calc(100% + 3rem); width: 13rem; }
+  .post__toc nav { position: sticky; top: calc(var(--header-h) + 5rem); font-size: 0.85rem; line-height: 1.4; }
+}
+.post__toc-title { margin: 0 0 0.6rem; color: var(--color-muted); font-size: 0.8rem; }
+.post__toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
+.post__toc a { color: var(--color-muted); text-decoration: none; display: block; border-left: 2px solid transparent; padding-left: 0.7rem; margin-left: -0.85rem; }
+.post__toc a:hover { color: var(--color-fg); }
+.post__toc a[aria-current] { color: var(--color-fg); border-left-color: var(--color-accent); }
+.post__toc a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 /* The paragraph being read aloud while the reading plays. */
 .post .is-reading {
   background: color-mix(in srgb, var(--color-accent) 12%, transparent);
