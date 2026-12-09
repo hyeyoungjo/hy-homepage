@@ -550,7 +550,6 @@ html[data-lang='ko'] [data-lang-only='en'] { display: none; }
 .listen:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 .listen svg { width: 0.95rem; height: 0.95rem; fill: currentColor; }
 .listen__time { font-weight: 400; }
-.post__listen-note { color: var(--color-muted); font-size: 0.88rem; }
 .player {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   background: var(--header-bg); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);

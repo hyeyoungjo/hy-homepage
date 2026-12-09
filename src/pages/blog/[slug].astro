@@ -13,8 +13,8 @@ export async function getStaticPaths() {
 
 const { post } = Astro.props as { post: Post };
 const T = {
-  en: { trailer: 'Trailer', listen: 'Listen', note: 'Read by the real Hye-Young, not AI.', voice: 'Listen to this post, read by the real Hye-Young, not AI.' },
-  ko: { trailer: '예고편', listen: '듣기', note: 'AI 말고 진짜 혜영이 읽었어요.', voice: 'AI 말고 진짜 혜영이 읽어주는 녹음으로 듣기' },
+  en: { trailer: 'Trailer', listen: 'Listen', voice: 'Listen to this post' },
+  ko: { trailer: '예고편', listen: '듣기', voice: '이 글 듣기' },
 };
 const versions = await Promise.all(
   (['en', 'ko'] as Lang[])
@@ -57,12 +57,11 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
                 </p>
                 {d.audio && (
                   <p class="post__listen">
-                    <button type="button" class="listen" data-listen={d.audio} data-voice={T[lang].voice} aria-describedby={`listen-note-${lang}`}>
+                    <button type="button" class="listen" data-listen={d.audio} data-voice={T[lang].voice}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>
                       {T[lang].listen}
                       {d.audioSeconds && <span class="listen__time">{mmss(d.audioSeconds)}</span>}
                     </button>
-                    <span class="post__listen-note" id={`listen-note-${lang}`}>{T[lang].note}</span>
                   </p>
                 )}
               </div>
